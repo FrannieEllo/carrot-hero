@@ -1,14 +1,15 @@
 // The level canvas: draws the level with the game's own sprites and handles
 // pan/zoom, dragging pieces, and dropping new ones from the palette.
-import { OBJECT_TYPES, boxOf, imageSizeOf } from "../level-schema.js";
-import { snapPosition } from "./snapping.js";
+import { FACING_DEGREES, OBJECT_TYPES, boxOf, imageSizeOf } from "../level-schema.js";
+import { resizeGround, snapEdgeX, snapPosition } from "./snapping.js";
 
 // Back to front. Later entries are drawn on top and win hit-tests.
-const DRAW_ORDER = ["exit", "ground", "platform", "falling", "spikes", "carrot", "bug", "start"];
+const DRAW_ORDER = ["exit", "ground", "platform", "falling", "spikes", "carrot", "fakecarrot", "bug", "start"];
+const HANDLE_REACH = 14; // screen pixels around a ground edge that count as grabbing its handle
 const SCREEN_TOP_Y = 25;        // the game draws its 500px-tall background at y=25 of the world
 const SCREEN_HEIGHT = 500;
 const FALL_LINE_Y = 775;        // top of the invisible floor that costs a life
-const MIN_ZOOM = 0.15;
+const MIN_ZOOM = 0.08; // low enough to fit the 5000px-wide original levels
 const MAX_ZOOM = 3;
 
 function tokenColors() {
@@ -23,6 +24,8 @@ function tokenColors() {
     negative: read("--nyt-content-negative"),
     muted: read("--nyt-content-secondary"),
     void: read("--nyt-bg-tertiary"),
+    violet: read("--color-violet-500"),
+    onAccent: read("--nyt-bg"),
   };
 }
 
@@ -37,6 +40,7 @@ export function createStage(canvas, api) {
   let armed = false;      // click places the previewed piece
   let pointer = null;     // last pointer position in world coordinates
   let drag = null;
+  let resize = null;      // dragging a ground piece's edge handle
   let pan = null;
   let spaceDown = false;
   let frame = 0;
@@ -87,7 +91,7 @@ export function createStage(canvas, api) {
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.translate(obj.x, obj.y);
-    if (obj.flip) ctx.scale(-1, 1);
+    if (obj.type === "spikes") ctx.rotate((FACING_DEGREES[obj.facing] * Math.PI) / 180);
     if (obj.type === "ground") {
       // Tile the strip sideways, like the game does.
       ctx.beginPath();
@@ -98,6 +102,52 @@ export function createStage(canvas, api) {
       ctx.drawImage(img, -def.image.w / 2, -def.image.h / 2, def.image.w, def.image.h);
     }
     ctx.restore();
+  }
+
+  // The editor can't look identical to the game or authors couldn't find their false
+  // carrots, so they get a small violet "?" badge that the game never draws.
+  function drawFakeCarrotMarker(obj, isSelected) {
+    const badge = 9 / camera.zoom;
+    ctx.save();
+    ctx.fillStyle = colors.violet;
+    ctx.beginPath();
+    ctx.arc(obj.x + 22, obj.y - 22, Math.max(badge, 9), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = colors.onAccent;
+    ctx.font = `bold ${Math.max(badge * 1.4, 12)}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("?", obj.x + 22, obj.y - 22);
+    if (isSelected) {
+      ctx.strokeStyle = colors.violet;
+      ctx.lineWidth = 2 / camera.zoom;
+      ctx.setLineDash([8 / camera.zoom, 6 / camera.zoom]);
+      ctx.beginPath();
+      ctx.arc(obj.x, obj.y, obj.radius, 0, Math.PI * 2); // how close the farmer must get
+      ctx.stroke();
+    }
+    ctx.restore();
+    if (isSelected && obj.patrol > 0) drawPatrol({ ...obj, type: "bug" }); // where the bug will walk
+  }
+
+  function groundHandles(obj) {
+    const half = obj.w / 2;
+    return [{ side: "left", x: obj.x - half, y: obj.y }, { side: "right", x: obj.x + half, y: obj.y }];
+  }
+  function drawGroundHandles(obj) {
+    const w = 8 / camera.zoom;
+    const h = 30 / camera.zoom;
+    ctx.save();
+    ctx.fillStyle = colors.accent;
+    for (const handle of groundHandles(obj)) ctx.fillRect(handle.x - w / 2, handle.y - h / 2, w, h);
+    ctx.restore();
+  }
+  function handleAt(point) {
+    const selected = api.getLevel().objects[api.getSelected()];
+    if (!selected || selected.type !== "ground") return null;
+    const reach = HANDLE_REACH / camera.zoom;
+    const hit = groundHandles(selected).find((h) => Math.abs(point.x - h.x) <= reach && Math.abs(point.y - h.y) <= OBJECT_TYPES.ground.box.h / 2 + reach);
+    return hit ? { obj: selected, side: hit.side } : null;
   }
 
   function drawPatrol(obj) {
@@ -198,6 +248,7 @@ export function createStage(canvas, api) {
         if (obj.type !== type) return;
         drawPiece(obj);
         if (type === "bug" && obj.patrol > 0) drawPatrol(obj);
+        if (type === "fakecarrot") drawFakeCarrotMarker(obj, level.objects[selectedIndex] === obj);
       });
     }
 
@@ -212,6 +263,7 @@ export function createStage(canvas, api) {
       ctx.lineWidth = 1 / camera.zoom;
       ctx.strokeRect(selected.x - w / 2, selected.y - h / 2, w, h); // collision box
       ctx.setLineDash([]);
+      if (selected.type === "ground") drawGroundHandles(selected);
     }
 
     if (ghostType && pointer) {
@@ -226,7 +278,8 @@ export function createStage(canvas, api) {
   }
 
   function setCursor() {
-    canvas.style.cursor = pan ? "grabbing" : armed ? "copy" : drag ? "move" : spaceDown ? "grab" : "default";
+    const overHandle = !drag && !pan && pointer && handleAt(pointer);
+    canvas.style.cursor = resize || overHandle ? "ew-resize" : pan ? "grabbing" : armed ? "copy" : drag ? "move" : spaceDown ? "grab" : "default";
   }
 
   function placeAt(world, type = ghostType) {
@@ -243,6 +296,13 @@ export function createStage(canvas, api) {
     } else if (e.button === 0) {
       if (armed && ghostType) {
         placeAt(world);
+        return;
+      }
+      const handle = handleAt(world);
+      if (handle) {
+        resize = { ...handle, moved: false };
+        canvas.setPointerCapture(e.pointerId);
+        setCursor();
         return;
       }
       const index = hitTest(world);
@@ -263,8 +323,18 @@ export function createStage(canvas, api) {
 
   canvas.addEventListener("pointermove", (e) => {
     pointer = eventToWorld(e);
+    setCursor();
     api.readout(`x ${Math.round(pointer.x)}  y ${Math.round(pointer.y)}  ·  ${Math.round(camera.zoom * 100)}%`);
-    if (pan) {
+    if (resize) {
+      const edge = snapEdgeX(pointer.x, api.getLevel().objects, { grid: api.snapEnabled(), ignore: resize.obj });
+      const next = resizeGround(resize.obj, resize.side, edge);
+      if (next.w !== resize.obj.w || next.x !== resize.obj.x) {
+        if (!resize.moved) api.beforeChange(); // one undo step per resize
+        resize.moved = true;
+        Object.assign(resize.obj, next);
+        api.changed();
+      }
+    } else if (pan) {
       camera.x -= (e.clientX - pan.x) / camera.zoom;
       camera.y -= (e.clientY - pan.y) / camera.zoom;
       pan = { x: e.clientX, y: e.clientY };
@@ -274,6 +344,7 @@ export function createStage(canvas, api) {
         grid: api.snapEnabled(),
         ignore: drag.obj,
         width: drag.obj.w,
+        facing: drag.obj.facing,
       });
       if (spot.x !== drag.obj.x || spot.y !== drag.obj.y) {
         if (!drag.moved) api.beforeChange(); // one undo step per drag
@@ -288,6 +359,7 @@ export function createStage(canvas, api) {
 
   const endPointer = () => {
     drag = null;
+    resize = null;
     pan = null;
     setCursor();
     requestRender();
