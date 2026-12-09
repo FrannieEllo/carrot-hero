@@ -57,9 +57,9 @@
     },
     {
       "type": "bug",
-      "x": 1000,
+      "x": 928,
       "y": 450,
-      "patrol": 200
+      "patrol": 272
     },
     {
       "type": "carrot",

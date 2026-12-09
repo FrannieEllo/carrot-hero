@@ -42,20 +42,15 @@ export function loadTestLevel(storage = globalThis.localStorage, search = global
   }
 }
 
-// Bumped to stop every running bug patrol (new level built, or level cleared).
-let patrolRun = 0;
-export function stopPatrols() {
-  patrolRun++;
-}
-
-async function patrol(bug, distance, run) {
-  while (run === patrolRun && !bug.removed) {
-    bug.mirror.x = true;
-    await bug.move(distance);
-    if (run !== patrolRun || bug.removed) return;
-    bug.mirror.x = false;
-    await bug.move(-distance);
-  }
+// A patrolling bug walks from its placed x out to x + patrol and back. Called every
+// frame, so a bug that gets nudged still turns around at the ends.
+export function stepPatrol(bug, speed) {
+  const p = bug.patrol;
+  if (!p) return;
+  if (bug.x >= p.maxX) p.dir = -1;
+  else if (bug.x <= p.minX) p.dir = 1;
+  bug.vel.x = p.dir * speed;
+  bug.mirror.x = p.dir === 1; // the art faces left, so mirror while heading right
 }
 
 // The tutorial text for wherever the player is standing; first matching range wins.
@@ -67,8 +62,6 @@ export function messageAt(level, x) {
 // groundImage(width) supplies the sprite image for a ground piece of that width.
 // Returns the player's start position and the exit sprite.
 export function buildLevel(level, groups, { groundImage = () => "./assets/Ground.png" } = {}) {
-  stopPatrols();
-  const run = patrolRun;
   const { world } = level;
 
   new groups.walls.Sprite(world.left, 250);
@@ -103,7 +96,7 @@ export function buildLevel(level, groups, { groundImage = () => "./assets/Ground
       }
       case "bug": {
         const bug = new groups.bugs.Sprite(obj.x, obj.y);
-        if (obj.patrol > 0) patrol(bug, obj.patrol, run);
+        if (obj.patrol > 0) bug.patrol = { minX: obj.x, maxX: obj.x + obj.patrol, dir: 1 };
         break;
       }
       case "carrot":

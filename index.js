@@ -1,4 +1,4 @@
-import { buildLevel, loadPublishedLevels, loadTestLevel, messageAt, stopPatrols } from "./level-loader.js";
+import { buildLevel, loadPublishedLevels, loadTestLevel, messageAt, stepPatrol } from "./level-loader.js";
 
 console.log("Game start!")
 
@@ -17,6 +17,17 @@ var score = 0;
 var lives = 3;
 var timer = 0;
 var level = 0;
+// Screen size. The ground's bottom edge stays pinned to the bottom of the screen,
+// so extra height adds headroom above the player rather than empty space below.
+const GAME_WIDTH = 800;
+const GAME_HEIGHT = 600;
+const GROUND_BOTTOM_Y = 525;
+const CAMERA_REST_Y = GROUND_BOTTOM_Y - GAME_HEIGHT / 2;
+const CAMERA_FOLLOW_BELOW_Y = GROUND_BOTTOM_Y - GAME_HEIGHT + 5; // player nears the top edge
+const BUG_SPEED = 1; // px/frame
+const FALL_DELAY_FRAMES = 30; // ~0.5s at 60fps between landing and the platform dropping
+// Menu art was laid out for a 500px-tall screen; this re-centers it.
+const MENU_OFFSET_Y = (GAME_HEIGHT - 500) / 2;
 // Every level is data (levels/*.json, made in the level editor); level N is levelData[N - 1].
 let levelData = [];
 let groundTile;              // Ground.png, tiled to build ground pieces of any width
@@ -44,7 +55,7 @@ window.setup = () => {
 
 
   // background & environment main
-  createCanvas(800, 500);
+  createCanvas(GAME_WIDTH, GAME_HEIGHT);
   world.gravity.y = 90;
   score = 0;
   x2 = width;
@@ -192,25 +203,25 @@ window.draw = () => {
   if (level == 0) { // game menu
     player.x = 0;
     player.y = 0;
-    player.visible = true;
+    player.visible = false; // otherwise the sprite draws on top of the play button
     // menu
-    image(logoImg, 220, 25, logoImg.width, logoImg.height);
-    image(barnimg, 245, 150, barnimg.width / 2, barnimg.height / 2)
-    image(buttonImg, 265, 390, buttonImg.width, buttonImg.height);
+    image(logoImg, 220, 25 + MENU_OFFSET_Y, logoImg.width, logoImg.height);
+    image(barnimg, 245, 150 + MENU_OFFSET_Y, barnimg.width / 2, barnimg.height / 2)
+    image(buttonImg, 265, 390 + MENU_OFFSET_Y, buttonImg.width, buttonImg.height);
 
   } else if (level == -1) { // game over menu
     player.x = 0;
     player.y = 0;
     player.visible = false;
-    image(gameoverImg, 60, 150, gameoverImg.width, gameoverImg.height);
-    image(menubuttonImg, 265, 325, menubuttonImg.width, menubuttonImg.height);
+    image(gameoverImg, 60, 150 + MENU_OFFSET_Y, gameoverImg.width, gameoverImg.height);
+    image(menubuttonImg, 265, 325 + MENU_OFFSET_Y, menubuttonImg.width, menubuttonImg.height);
   } else if (level == -2) { // game complete -> you win!
     player.x = 0;
     player.y = 0;
     player.visible = false;
     player.ani = playerSuccess;
-    image(gameCompleteimg, 125, 130, gameCompleteimg.width / 1.25, gameCompleteimg.height / 1.25);
-    image(playAgainImg, 265, 325, menubuttonImg.width, menubuttonImg.height);
+    image(gameCompleteimg, 125, 130 + MENU_OFFSET_Y, gameCompleteimg.width / 1.25, gameCompleteimg.height / 1.25);
+    image(playAgainImg, 265, 325 + MENU_OFFSET_Y, menubuttonImg.width, menubuttonImg.height);
 
     
   }
@@ -260,20 +271,18 @@ window.draw = () => {
   // allSprites.debug = mouse.pressing();
   
   carrots.ani = carrotsDefault;
-  if (player.overlapped(carrots)) {
-    score+=1;
-    console.log("You collected a carrot!");
-    console.log(score);
-  } 
 
   bugs.ani = bugsDefault;
 
+  // bugs that define a patrol walk back and forth between its ends
+  for (const bug of bugs) stepPatrol(bug, BUG_SPEED);
+
   camera.x = player.x;
  //camera.y = player.y - 150;
-  if (player.y < 30) {
+  if (player.y < CAMERA_FOLLOW_BELOW_Y) {
     camera.y = player.y - 50;
   } else {
-    camera.y = 275;
+    camera.y = CAMERA_REST_Y;
   }
   // player x movement
   if (kb.pressing("right")) {
@@ -289,16 +298,19 @@ window.draw = () => {
   }
 
   // player y movement
-  if (kb.presses("up") || kb.presses("space")) {
+  if ((kb.presses("up") || kb.presses("space")) && isGrounded()) {
     player.vel.y = -27;
     player.ani = playerJump;
   } else if (kb.pressing("down")) {
     player.vel.y = 50;
   }
 
-  // falling platforms drop only once the player has stepped on them
+  // falling platforms: landing starts a short countdown, then the platform drops
   for (const plat of falling) {
-    if (player.collides(plat)) {
+    if (plat.fallAt === undefined && player.collides(plat)) {
+      plat.fallAt = frameCount + FALL_DELAY_FRAMES;
+    }
+    if (plat.fallAt !== undefined && frameCount >= plat.fallAt) {
       plat.collider = "dynamic";
     }
   }
@@ -334,7 +346,7 @@ window.draw = () => {
 window.mouseClicked = () => {
   if (level == 0) {
     if (mouseX > 265 && mouseX < 493) { // menu to level 1
-      if (mouseY > 390 && mouseY < 470) {
+      if (mouseY > 390 + MENU_OFFSET_Y && mouseY < 470 + MENU_OFFSET_Y) {
         if (levelData.length) { // still loading, or nothing published
           level = 1;
           levels();
@@ -344,7 +356,7 @@ window.mouseClicked = () => {
     }
   } else if (level == -1 || level == -2) {
       if (mouseX > 265 && mouseX < 493) { // back to menu from game over or game complete
-        if (mouseY > 325 && mouseY < 400) {
+        if (mouseY > 325 + MENU_OFFSET_Y && mouseY < 400 + MENU_OFFSET_Y) {
           level = 0;
           console.log("You are now on game menu.");
           console.log(level);
@@ -391,6 +403,12 @@ function reportTestResult(result) {
   window.parent.postMessage({ type: "carrot-hero:test-result", result }, window.location.origin);
 }
 
+// True when the player is standing on something, so jumps can't be chained mid-air.
+function isGrounded() {
+  return player.colliding(ground) || player.colliding(platform) ||
+    player.colliding(falling) || player.colliding(g5);
+}
+
 function resetPlayer() {
   player.vel.x = 0;
   player.vel.y = 0;
@@ -399,8 +417,10 @@ function resetPlayer() {
   
 }
 
-function collect(player, carrots) {
-  carrots.remove();
+// Scoring lives here (not in draw) so each carrot counts exactly once.
+function collect(player, carrot) {
+  score += 1;
+  carrot.remove();
 }
 
 function gameOver() {
@@ -414,7 +434,6 @@ function gameOver() {
 }
 
 function clearPrevLevel() { // removes all previous sprites and tiles to reset for new level
-  stopPatrols();            // stop any running bug patrol loop
   // removeAll() empties the group; remove() deletes the group itself in p5play 3.35+
   platform.removeAll();     // without this function, previous tiles/sprites will overlap other levels
   bugs.removeAll();

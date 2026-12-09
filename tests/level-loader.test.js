@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createBlankLevel, createObject } from "../level-schema.js";
-import { TEST_LEVEL_STORAGE_KEY, buildLevel, loadPublishedLevels, loadTestLevel, messageAt, stopPatrols } from "../level-loader.js";
+import { TEST_LEVEL_STORAGE_KEY, buildLevel, loadPublishedLevels, loadTestLevel, messageAt, stepPatrol } from "../level-loader.js";
 
 const json = (body, ok = true) => ({ ok, json: async () => body });
 
@@ -53,7 +53,7 @@ function fakeGroups() {
         }
         async move(distance) {
           this.moves.push(distance);
-          this.removed = true; // end the patrol loop after one leg
+
         }
       },
     };
@@ -77,19 +77,28 @@ test("buildLevel creates a sprite per object plus walls, and returns start and e
   assert.deepEqual(fake.in("bugs")[0].moves, []); // patrol 0 stands still
 });
 
-test("patrolling bugs walk out and stop when patrols are stopped", async () => {
+test("a patrolling bug gets bounds from its placement; patrol 0 stands still", () => {
   const level = createBlankLevel("P", "p-aaaa");
-  level.objects.push({ ...createObject("bug", 0, 0), patrol: 150 });
+  level.objects.push({ ...createObject("bug", 100, 0), patrol: 150 }, { ...createObject("bug", 500, 0), patrol: 0 });
   const fake = fakeGroups();
   buildLevel(level, fake.groups);
-  await new Promise((r) => setImmediate(r));
-  assert.deepEqual(fake.in("bugs")[0].moves, [150]);
+  const [walker, sitter] = fake.in("bugs");
+  assert.deepEqual(walker.patrol, { minX: 100, maxX: 250, dir: 1 });
+  assert.equal(sitter.patrol, undefined);
+});
 
-  const again = fakeGroups();
-  buildLevel(level, again.groups);
-  stopPatrols(); // e.g. the level was cleared before the first leg finished
-  await new Promise((r) => setImmediate(r));
-  assert.ok(again.in("bugs")[0].moves.length <= 1);
+test("stepPatrol walks to the far end, turns around, and returns", () => {
+  const bug = { x: 100, vel: { x: 0 }, mirror: { x: false }, patrol: { minX: 100, maxX: 103, dir: 1 } };
+  const seen = [];
+  for (let i = 0; i < 8; i++) {
+    stepPatrol(bug, 1);
+    seen.push([bug.vel.x, bug.mirror.x]);
+    bug.x += bug.vel.x;
+  }
+  assert.deepEqual(seen.map(([v]) => v), [1, 1, 1, -1, -1, -1, 1, 1]);
+  assert.equal(seen[0][1], true); // mirrored heading right
+  assert.equal(seen[3][1], false);
+  stepPatrol({ x: 0, vel: { x: 5 }, mirror: {}, }, 1); // no patrol: untouched, no crash
 });
 
 test("buildLevel sizes ground by its width and asks for a matching image", () => {
