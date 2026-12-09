@@ -328,7 +328,6 @@ window.draw = () => {
     let msg = "Woohoo! You made it to the end with " + score + " carrots!!"
     text(msg, width / 2, 90);
     textAlign(CENTER);
-    console.log("That's the end! Thanks for playing.")
   } else if (player.collides(g5)) {
     lives -= 1;
     resetPlayer();
