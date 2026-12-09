@@ -13,8 +13,7 @@ let carrotsDefault;
 let fakeCarrots, fakeCarrotAni; // lookalike carrots that turn into stink bugs
 let img, uncollectedimg, collectedimg, barnimg, bgImg, buttonImg, logoImg;
 let gameoverImg, menubuttonImg, gameCompleteimg, lvl1img, lvl2img, playAgainImg;
-var x1 = 0;
-var x2;
+var bgScroll = 0; // how far the sky has scrolled left, wraps at the image width
 var scrollSpeed = 0.25;
 var score = 0;
 var lives = 3;
@@ -65,7 +64,6 @@ window.setup = () => {
   createCanvas(GAME_WIDTH, GAME_HEIGHT);
   world.gravity.y = 90;
   score = 0;
-  x2 = width;
 
   // exit barn
   exit = new Group();
@@ -211,18 +209,14 @@ window.setup = () => {
 
 window.draw = () => {
   clear();
-  image(bgImg, x1, 0, width, height);
-  image(bgImg, x2, 0, width, height);
-  
-  x1 -= scrollSpeed;
-  x2 -= scrollSpeed;
-  
-  if (x1 < -width){
-    x1 = width;
-  }
-  if (x2 < -width){
-    x2 = width;
-  }
+  // Two copies side by side give a seamless loop. One scroll position drives both, snapped to
+  // whole pixels: fractional positions anti-alias the edges and let a gap open between the copies,
+  // and resetting each copy on its own used to make them drift apart.
+  const bgX = -Math.floor(bgScroll);
+  image(bgImg, bgX, 0, width, height);
+  image(bgImg, bgX + width, 0, width, height);
+  bgScroll = (bgScroll + scrollSpeed) % width;
+
   if (level == 0) { // game menu
     player.x = 0;
     player.y = 0;
