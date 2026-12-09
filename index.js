@@ -23,6 +23,7 @@ const GAME_HEIGHT = 600;
 const GROUND_BOTTOM_Y = 525;
 const CAMERA_REST_Y = GROUND_BOTTOM_Y - GAME_HEIGHT / 2;
 const CAMERA_FOLLOW_BELOW_Y = GROUND_BOTTOM_Y - GAME_HEIGHT + 5; // player nears the top edge
+const FALL_DELAY_FRAMES = 30; // ~0.5s at 60fps between landing and the platform dropping
 // Menu art was laid out for a 500px-tall screen; this re-centers it.
 const MENU_OFFSET_Y = (GAME_HEIGHT - 500) / 2;
 let total = "Carrots: " + score;
@@ -296,16 +297,13 @@ window.draw = () => {
     player.vel.y = 50;
   }
 
-  // lvl 1 falling platform
-  if (level == 1) {
-    for (let i = 0; i < 4; i++) {
-      if (player.collides(falling[i])) {
-        falling[i].collider = "dynamic";
-      }
+  // falling platforms: landing starts a short countdown, then the platform drops
+  for (const plat of falling) {
+    if (plat.fallAt === undefined && player.collides(plat)) {
+      plat.fallAt = frameCount + FALL_DELAY_FRAMES;
     }
-  } else if ( level == 2) {
-    if (player.collides(falling)) {
-      falling.collider = "dynamic";
+    if (plat.fallAt !== undefined && frameCount >= plat.fallAt) {
+      plat.collider = "dynamic";
     }
   }
 
