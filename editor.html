@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Carrot Hero · Level Editor</title>
+    <link rel="preconnect" href="https://g1.nyt.com" crossorigin />
+    <link rel="stylesheet" href="https://g1.nyt.com/fonts/css/web-fonts.c851560786173ad206e1f76c1901be7e096e8f8b.css" />
+    <link rel="stylesheet" href="./editor/nyt.css" />
+    <link rel="stylesheet" href="./editor/editor.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <h1 class="brand">Carrot Hero <span class="brand-sub">Level Editor</span></h1>
+      <button class="btn" id="open-manager" type="button">Levels…</button>
+      <label class="field field-inline">
+        <span class="field-label">Name</span>
+        <input id="level-name" type="text" maxlength="60" autocomplete="off" />
+      </label>
+      <label class="field field-inline">
+        <span class="field-label">Author</span>
+        <input id="level-author" type="text" maxlength="60" autocomplete="off" />
+      </label>
+      <span class="chip" id="status-chip" role="status"></span>
+      <span class="spacer"></span>
+      <button class="btn" id="undo" type="button" title="Undo (Ctrl/⌘ Z)">Undo</button>
+      <button class="btn" id="redo" type="button" title="Redo (Ctrl/⌘ Shift Z)">Redo</button>
+      <label class="check"><input id="snap" type="checkbox" checked /> Snap to grid</label>
+      <button class="btn" id="fit" type="button" title="Fit level in view (F)">Fit</button>
+      <button class="btn" id="test" type="button">▶ Test</button>
+      <button class="btn btn-primary" id="publish" type="button">Publish</button>
+    </header>
+
+    <main class="workspace">
+      <aside class="panel palette" aria-label="Pieces">
+        <h2 class="panel-title">Pieces</h2>
+        <p class="hint">Drag onto the level, or click a piece and then click the level.</p>
+        <ul class="palette-list" id="palette"></ul>
+      </aside>
+
+      <section class="stage-wrap" aria-label="Level canvas">
+        <canvas id="stage" tabindex="0" aria-label="Level canvas. Arrow keys nudge the selected piece, Delete removes it."></canvas>
+        <div class="stage-readout" id="readout" aria-hidden="true"></div>
+      </section>
+
+      <aside class="panel inspector" aria-label="Properties">
+        <h2 class="panel-title">Selected piece</h2>
+        <div id="inspector-empty" class="hint">Select a piece on the level to edit it.</div>
+        <form id="inspector" hidden>
+          <p class="inspector-type" id="inspector-type"></p>
+          <div class="field-row">
+            <label class="field"><span class="field-label">X</span><input id="prop-x" type="number" step="1" /></label>
+            <label class="field"><span class="field-label">Y</span><input id="prop-y" type="number" step="1" /></label>
+          </div>
+          <label class="field" id="prop-width-field" hidden>
+            <span class="field-label">Width</span>
+            <input id="prop-width" type="number" min="100" step="50" />
+          </label>
+          <label class="field" id="prop-patrol-field" hidden>
+            <span class="field-label">Patrol distance</span>
+            <input id="prop-patrol" type="number" min="0" max="2000" step="25" />
+          </label>
+          <label class="check" id="prop-flip-field" hidden><input id="prop-flip" type="checkbox" /> Flip horizontally</label>
+          <div class="button-row">
+            <button class="btn" id="duplicate" type="button">Duplicate</button>
+            <button class="btn btn-danger" id="delete" type="button">Delete</button>
+          </div>
+        </form>
+
+        <h2 class="panel-title panel-title-spaced">Level settings</h2>
+        <label class="check"><input id="world-auto" type="checkbox" /> Fit walls and ceiling automatically</label>
+        <div class="field-row field-row-3" id="world-fields">
+          <label class="field"><span class="field-label">Left wall</span><input id="world-left" type="number" step="10" /></label>
+          <label class="field"><span class="field-label">Right wall</span><input id="world-right" type="number" step="10" /></label>
+          <label class="field"><span class="field-label">Ceiling</span><input id="world-ceiling" type="number" step="10" /></label>
+        </div>
+        <h2 class="panel-title panel-title-spaced">Messages</h2>
+        <p class="hint">Text shown near the top while the player is between two x positions.</p>
+        <ul class="messages" id="messages"></ul>
+        <button class="btn" id="add-message" type="button">Add message</button>
+
+        <h2 class="panel-title panel-title-spaced">Level check</h2>
+        <ul class="checks" id="checks" aria-live="polite"></ul>
+        <p class="hint" id="count-summary"></p>
+      </aside>
+    </main>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+    <dialog id="manager" class="dialog">
+      <div class="dialog-head">
+        <h2>Levels</h2>
+        <button class="btn" id="close-manager" type="button">Close</button>
+      </div>
+      <section>
+        <div class="section-head">
+          <h3>Your drafts</h3>
+          <button class="btn btn-primary" id="new-level" type="button">New level</button>
+        </div>
+        <p class="hint">Drafts are saved in this browser only.</p>
+        <ul class="rows" id="draft-list"></ul>
+      </section>
+      <section>
+        <h3>Published in the game</h3>
+        <p class="hint" id="published-hint"></p>
+        <ol class="rows" id="published-list"></ol>
+      </section>
+    </dialog>
+
+    <dialog id="test-dialog" class="dialog dialog-test">
+      <div class="dialog-head">
+        <h2>Test: <span id="test-title"></span></h2>
+        <div class="button-row">
+          <button class="btn" id="restart-test" type="button">Restart</button>
+          <button class="btn" id="close-test" type="button">Close</button>
+        </div>
+      </div>
+      <!-- Matches the game canvas (GAME_WIDTH x GAME_HEIGHT in index.js) -->
+      <iframe id="test-frame" title="Level test" width="800" height="600"></iframe>
+      <p class="hint" id="test-result">Reach the barn to clear the level. Arrow keys move, Up or Space jumps.</p>
+    </dialog>
+
+    <dialog id="publish-dialog" class="dialog">
+      <div class="dialog-head">
+        <h2 id="publish-title">Publish</h2>
+      </div>
+      <p id="publish-body"></p>
+      <div class="button-row">
+        <button class="btn" id="cancel-publish" type="button">Cancel</button>
+        <button class="btn btn-primary" id="confirm-publish" type="button">Publish</button>
+      </div>
+    </dialog>
+
+    <script type="module" src="./editor/editor.js"></script>
+  </body>
+</html>

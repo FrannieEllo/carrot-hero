@@ -47,3 +47,32 @@ be:
 ```json
     "deploy": "vite build --base=/my-cool-project/ && gh-pages -d dist"
 ```
+
+# Carrot Hero level editor
+
+A drag-and-drop editor for adding levels to Carrot Hero, built from the game's own
+sprites (ground, platforms, falling platforms, spikes, stink bugs, carrots, barn).
+
+```sh
+npm start        # then open http://localhost:5173/editor.html
+npm test         # unit tests (node:test, no extra dependencies)
+```
+
+**Draft** — drag pieces from the left panel onto the canvas (or click a piece, then
+click the level). Drag to move, arrow keys nudge, Delete removes, Ctrl/⌘+D
+duplicates, Ctrl/⌘+Z undoes, Space-drag or scroll to pan, Ctrl/⌘+scroll to zoom.
+Drafts autosave in this browser (`localStorage`); **Levels…** manages them.
+
+**Test** — ▶ Test runs the draft in the real game, skipping the menu. Reaching the
+barn marks the level as cleared; any edit to the playable pieces clears that mark.
+
+**Publish** — enabled once the level is valid *and* cleared. Under `npm start` it
+writes `levels/<id>.json` and updates `levels/manifest.json`; the game plays the
+levels in manifest order, so commit those files to ship them. Levels 1 and 2 are
+ordinary level files (`levels/level-1.json`, `levels/level-2.json`): open them
+from **Levels…** → Edit like any other level. **Levels…** also lets you reorder, edit, and unpublish. Publishing only works
+from the local dev server (loopback only, requires an editor header). On a static
+deploy (GitHub Pages) the editor still drafts and tests, but Publish downloads the
+level file instead.
+
+Level files are plain JSON, see `level-schema.js` for the format and limits.
