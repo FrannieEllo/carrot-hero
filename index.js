@@ -1,7 +1,8 @@
+import { buildLevel, loadPublishedLevels, loadTestLevel, messageAt, stopPatrols } from "./level-loader.js";
 
 console.log("Game start!")
 
-let player, ground, platform, carrots, falling, fallplat, g5;
+let player, ground, platform, carrots, falling, g5;
 let exit, bugs, spikes;
 let playerIdle, playerJump, playerSuccess, playerDamage, bugsDefault;
 let tutorialMessage
@@ -16,6 +17,12 @@ var score = 0;
 var lives = 3;
 var timer = 0;
 var level = 0;
+// Every level is data (levels/*.json, made in the level editor); level N is levelData[N - 1].
+let levelData = [];
+let groundTile;              // Ground.png, tiled to build ground pieces of any width
+let testLevel = null;        // set when the editor opens the game with ?test=1
+let testResultSent = false;
+let levelStart = { x: -750, y: 450 };
 let total = "Carrots: " + score;
 let hp = "Lives: " + lives; 
 
@@ -152,6 +159,20 @@ window.setup = () => {
   bugs.friction = 0;
   bugs.collider = "kinematic";
 
+  testLevel = loadTestLevel();
+  const ready = (start) => loadImage("./assets/Ground.png", (img) => {
+    groundTile = img; // levels tile this image, so wait for it before building one
+    start();
+  });
+  if (testLevel) { // editor preview: skip the menu and play only the draft
+    levelData = [testLevel];
+    ready(() => {
+      level = 1;
+      levels();
+    });
+  } else {
+    Promise.all([loadPublishedLevels(), new Promise((resolve) => ready(resolve))]).then(([loaded]) => { levelData = loaded; });
+  }
 }
 
 window.draw = () => {
@@ -227,25 +248,8 @@ window.draw = () => {
 
 
 
-  tutorialMessage = "";
-  if (level == 1 ) { // tutorial message events, only relevant to 1st level
-    if (player.x > -800 && player.x < -375) {
-      tutorialMessage = "Welcome to Carrot Hero! Use your Right and Left arrow keys to move.";
-    } else if (player.x > -400 && player.x < 540) {
-      tutorialMessage = "Use your Up arrow key or spacebar to jump!";
-    } else if (player.x > 600 && player.x < 1250) {
-      tutorialMessage = "Avoid the stink bugs...No jumping on them either!";
-    } else if (player.x > 1400 && player.x < 2000) {
-      tutorialMessage = "and watch out for surprises ;)";
-  
-    }
-  } else if (level == 2) {
-    if (player.x > -800 && player.x < -375) {
-      tutorialMessage = "Seems like you got a hang of it. Onto level 2!";
-    }
-  }
+  tutorialMessage = levelData[level - 1] ? messageAt(levelData[level - 1], player.x) : "";
 
-  
   // tutorial message display
   text(tutorialMessage, width / 2, 150);
   textAlign(CENTER);
@@ -292,16 +296,10 @@ window.draw = () => {
     player.vel.y = 50;
   }
 
-  // lvl 1 falling platform
-  if (level == 1) {
-    for (let i = 0; i < 4; i++) {
-      if (player.collides(falling[i])) {
-        falling[i].collider = "dynamic";
-      }
-    }
-  } else if ( level == 2) {
-    if (player.collides(falling)) {
-      falling.collider = "dynamic";
+  // falling platforms drop only once the player has stepped on them
+  for (const plat of falling) {
+    if (player.collides(plat)) {
+      plat.collider = "dynamic";
     }
   }
 
@@ -337,9 +335,11 @@ window.mouseClicked = () => {
   if (level == 0) {
     if (mouseX > 265 && mouseX < 493) { // menu to level 1
       if (mouseY > 390 && mouseY < 470) {
-        level = 1;
-        levels();
-        console.log("You are now on the level " + level);
+        if (levelData.length) { // still loading, or nothing published
+          level = 1;
+          levels();
+          console.log("You are now on the level " + level);
+        }
       }
     }
   } else if (level == -1 || level == -2) {
@@ -354,213 +354,48 @@ window.mouseClicked = () => {
 }
 
 function levels() {
-  player.x = -750;
-  player.y = 450;
-
-  // level selector
-  if (level == 1) { // begin level 1
-    clearPrevLevel() // clear previous level items
-
-    lives = 3;
-    score = 0;
-    console.log("You're on level " + level);
-   
-    // lvl 1 barriers
-    let wallTop = new walls.Sprite(400, 0);
-    wallTop.rotation = 90;
-
-    new walls.Sprite(-790, 250);
-    new walls.Sprite(3800, 250);
-
-    let g1 = new ground.Sprite(0, 500, 1550, 50);
-    g1.img = "./assets/g1.png"
-    let g2 = new ground.Sprite(1250, 500, 700, 50);
-    g2.img = "./assets/g2.png"
-
-    let g4 = new ground.Sprite(3500, 500, 2000, 50)
-    g4.img = "./assets/g4.png"
-
-    // lvl 1 stink bug
-    let bug1 = new bugs.Sprite();
-    bug1.x = 1000;
-    bug1.y = 450;
-    bugSequence();
-
-    // lvl 1 carrots
-    let carrot1 = new carrots.Sprite();
-    carrot1.x = 250;
-    carrot1.y = 125;
-
-    let carrot2 = new carrots.Sprite();
-    carrot2.x = 900;
-    carrot2.y = 425;
-
-    let carrot3 = new carrots.Sprite();
-    carrot3.x = 1850;
-    carrot3.y = 400;
-
-    let carrot4 = new carrots.Sprite();
-    carrot4.x = 2750;
-    carrot4.y = 400;
-
-    let carrot5 = new carrots.Sprite();
-    carrot5.x = 2975;
-    carrot5.y = 50;
-
-    player.overlaps(carrots, collect);
-
-    // lvl 1 falling platforms
-    for (let i = 0; i < 4; i++) {
-      fallplat = new falling.Sprite();
-      fallplat.x = 1660 + 115 * i;
-      fallplat.y = 350;
-    }
-
-    // lvl 1 plat form tiles
-    new Tiles(
-      [
-        "............................",
-        "............................",
-        "..=.........................",
-        "........=................=..",
-        ".=.=...................=...",
-        ".......................=....",
-        ".............=....=.........",
-        "......=.....==....=..==.....",
-        "......=....===....==........",
-        "......=....===....==........",
-      ],
-      0,
-    200,
-      platform.w + 4,
-      platform.h + 4
-    );
-
-    let exit1 = new exit.Sprite(3300, 275);
-    player.overlaps(exit1);
-
-  } else if (level == 2) {// close level 1, start level 2
-    
-    clearPrevLevel() // remove all level 1 items
-
-    // level 2 start
-    console.log("You're on level " + level);
-    score = 0;
-
-    // lvl 2 barriers
-    
-    let wallTop = new walls.Sprite(400, -500);
-    wallTop.rotation = 90;
-
-    new walls.Sprite(-790, 250);
-    new walls.Sprite(5250, 250);
-
-    let g1 = new ground.Sprite(0, 500, 5600, 50);
-    g1.img = "./assets/g6.png"
-    let g2 = new ground.Sprite(4000, 500, 3000, 50);
-    g2.img = "./assets/g7.png"
-
-    // lvl 2 stink bugs
-    let bug1 = new bugs.Sprite();
-    bug1.x = 1250;
-    bug1.y = 450;
-    bugSequence();
-
-    
-    let bug2 = new bugs.Sprite();
-    bug2.x = 1750;
-    bug2.y = 450;
-
-    // lvl 2 carrots
-    let carrot1 = new carrots.Sprite();
-    carrot1.x = 300;
-    carrot1.y =  -125;
-
-    let carrot2 = new carrots.Sprite();
-    carrot2.x = 1535;
-    carrot2.y = 425;
-
-    let carrot3 = new carrots.Sprite();
-    carrot3.x = 2677;
-    carrot3.y = 100;
-
-    let carrot4 = new carrots.Sprite();
-    carrot4.x = 3000;
-    carrot4.y = 300;
-
-    let carrot5 = new carrots.Sprite();
-    carrot5.x = 4400;
-    carrot5.y = 10;
-
-    player.overlaps(carrots, collect);
-
-    // lvl 2 falling platforms
-    fallplat = new falling.Sprite();
-    fallplat.x = 4300;
-    fallplat.y = 120;
-
-    // lvl 2 spikes
-    let spike1 = new spikes.Sprite();
-    spike1.x = 2545;
-    spike1.y = 385;
-    let spike2 = new spikes.Sprite();
-    spike2.x = 2810;
-    spike2.y = 385;
-    spike2.mirror.x = true;    
-
-    // lvl 2 plat form tiles
-    new Tiles(
-      [
-        "........................................",
-        "........................................",
-        "........................................",
-        "....=...................................",
-        "......===...............................",
-        "........................................",
-        "........................................",
-        "..........=.............................",
-        "...........==...........................",
-        "........................................",
-        "........................................",
-        "..............==........................",
-        "...................................=....",
-        "........................................",
-        "........................................",
-        "........................................",
-        "........................................",
-        "......................==.........==.....",
-        ".................=....==................",
-        ".......=.........=....==........=.......",
-        "...=...=.........=....==................",
-        "...=...=.........=....==................",
-      ],
-      0,
-      -150,
-      platform.w + 4,
-      platform.h + 4
-    );
-
-    let exit2 = new exit.Sprite(5000, 275);
-    player.overlaps(exit2);
-    // end level 2
-  } else if (level == 3) {
-      level = -2;
+  clearPrevLevel();
+  const data = levelData[level - 1];
+  if (!data) { // ran out of levels: you win
+    level = -2;
+    reportTestResult("complete");
+    return;
   }
+  if (level == 1) { // a fresh run
+    lives = 3;
+  }
+  score = 0;
+  const built = buildLevel(data, { walls, ground, platform, falling, spikes, bugs, carrots, exit }, { groundImage });
+  levelStart = built.start;
+  player.x = levelStart.x;
+  player.y = levelStart.y;
+  player.visible = true;
+  player.overlaps(carrots, collect);
+  player.overlaps(built.exitSprite);
 }
 
-async function bugSequence() {
-  bugs.mirror.x = true;
-	await bugs.move(200);
-  bugs.mirror.x = false;
-	await bugs.move(-200);
-	bugSequence();
+// Ground pieces come in any width, so tile the 800px strip across a p5 image.
+function groundImage(width) {
+  const strip = createGraphics(width, groundTile.height);
+  strip.noSmooth();
+  for (let x = 0; x < width; x += groundTile.width) strip.image(groundTile, x, 0);
+  const image = strip.get();
+  strip.remove();
+  return image;
+}
+
+// Lets the editor know how a preview run ended so it can unlock publishing.
+function reportTestResult(result) {
+  if (!testLevel || testResultSent || window.parent === window) return;
+  testResultSent = true;
+  window.parent.postMessage({ type: "carrot-hero:test-result", result }, window.location.origin);
 }
 
 function resetPlayer() {
   player.vel.x = 0;
   player.vel.y = 0;
-  player.x = -750;
-  player.y = 450;
+  player.x = levelStart.x;
+  player.y = levelStart.y;
   
 }
 
@@ -573,17 +408,20 @@ function gameOver() {
     clearPrevLevel()
     level = -1;
     player.visible = false;
+    reportTestResult("gameover");
     console.log("Game Over. You ran out of lives! Refresh to restart.");
   }
 }
 
 function clearPrevLevel() { // removes all previous sprites and tiles to reset for new level
-  platform.remove();        // without this function, previous tiles/sprites will overlap other levels
-  bugs.remove();
-  walls.remove();
-  spikes.remove();
-  carrots.remove();
-  falling.remove();
-  ground.remove();
-  exit.remove();
+  stopPatrols();            // stop any running bug patrol loop
+  // removeAll() empties the group; remove() deletes the group itself in p5play 3.35+
+  platform.removeAll();     // without this function, previous tiles/sprites will overlap other levels
+  bugs.removeAll();
+  walls.removeAll();
+  spikes.removeAll();
+  carrots.removeAll();
+  falling.removeAll();
+  ground.removeAll();
+  exit.removeAll();
 }

@@ -1,0 +1,676 @@
+/* ==========================================================================
+ * nyt.css -- Design Token Library for Times-ian Documents
+ * ==========================================================================
+ *
+ * HOW TO USE THIS FILE:
+ *
+ * This stylesheet contains inline AGENT GUIDANCE comments above each token
+ * section. These comments are rules -- follow them strictly when writing CSS
+ * for any NYT document or interface.
+ *
+ * 1. This is a complete, ready-to-use stylesheet. Add it to any HTML document
+ *    with a <link> or <style> tag and you get sensible NYT defaults immediately.
+ *
+ * 2. NEVER use raw values (hex colors, pixel sizes, font names) in your CSS.
+ *    Every design decision has a token. Use var(--token-name) for everything.
+ *
+ * 3. The token naming tells you what to use:
+ *      --font-*         → font-family
+ *      --text-size-*    → font-size
+ *      --lh-*           → line-height
+ *      --ls-*           → letter-spacing
+ *      --spacing-*      → margin, padding, gap
+ *      --nyt-content-*  → text/icon color
+ *      --nyt-stroke-*   → border color
+ *      --nyt-bg-*       → background color
+ *      --color-viz-*    → data visualization only
+ *      --br-*           → border-radius
+ *      --shadow-*       → box-shadow
+ *      --bw-*           → border-width
+ *      --ease-*         → transition timing
+ *      --mw-*           → max-width
+ *      --size-*         → proportional width
+ *
+ * 4. When a value falls between two tokens, round DOWN to the smaller one.
+ *
+ * 5. Read the AGENT GUIDANCE block above each section for detailed rules
+ *    on when and how to apply each token group.
+ *
+ * FONTS -- Load from the NYT CDN. Add this to your <head>:
+ *
+ *   <link rel="preconnect" href="https://g1.nyt.com" crossorigin>
+ *   <link rel="stylesheet" href="https://g1.nyt.com/fonts/css/web-fonts.c851560786173ad206e1f76c1901be7e096e8f8b.css">
+ *
+ * For Shantell Sans (--font-prototype), also add:
+ *
+ *   <link rel="preconnect" href="https://fonts.googleapis.com">
+ *   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+ *   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shantell+Sans:ital,wght@0,300..800;1,300..800&display=swap">
+ *
+ * Do NOT bundle font files locally -- use the CDN links above.
+ * ========================================================================== */
+
+:root {
+
+  /* ==========================================================================
+   * SECTION 1: TYPOGRAPHY -- Font Stacks
+   * ==========================================================================
+   *
+   * AGENT GUIDANCE:
+   * - Always use var(--font-*) tokens. Never write raw font-family names.
+   * - Pick the font based on the content role, not personal preference:
+   *     • UI text (nav, buttons, labels, body): --font-franklin
+   *     • Journalism headlines: --font-cheltenham
+   *     • Article body (long-form reading): --font-imperial
+   *     • Display/statement headlines: --font-karnak
+   *     • Code/data: --font-ibm-plex
+   *     • Prototyping/wireframes/annotations: --font-prototype
+   * - Magazine and product fonts are specialized. Only use them when the
+   *   context explicitly calls for Magazine or Wirecutter/Athletic styling.
+   * - Every font token includes fallbacks. Do not add your own fallback stack.
+   * ========================================================================== */
+
+  /* Primary stacks */
+  --font-franklin: 'nyt-franklin', -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  --font-franklin-small: 'nyt-franklin-small', -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  --font-cheltenham: 'nyt-cheltenham', Georgia, "Times New Roman", serif;
+  --font-cheltenham-cond: 'nyt-cheltenham-cond', Georgia, "Times New Roman", serif;
+  --font-cheltenham-wide: 'nyt-cheltenham-wide', Georgia, "Times New Roman", serif;
+  --font-cheltenham-small: 'nyt-cheltenham-small', Georgia, "Times New Roman", serif;
+  --font-cheltenham-scaps: 'nyt-cheltenham-scaps', Georgia, "Times New Roman", serif;
+  --font-imperial: 'nyt-imperial', Georgia, "Times New Roman", serif;
+  --font-karnak: 'nyt-karnak', Georgia, serif;
+  --font-karnak-cond: 'nyt-karnak-cond', Georgia, serif;
+  --font-karnak-small: 'nyt-karnak-small', Georgia, serif;
+
+  /* Magazine */
+  --font-mag: 'nyt-kippenberger', Georgia, serif;
+  --font-mag-cond: 'nyt-kippenberger-condensed', Georgia, serif;
+  --font-mag-poster: 'nyt-kippenberger-poster', Georgia, serif;
+  --font-mag-sans: 'nyt-magsans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mag-serif: 'nyt-magserif', Georgia, serif;
+  --font-mag-slab: 'nyt-magslab', Georgia, serif;
+
+  /* Products */
+  --font-fact: 'nyt-fact', -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  --font-fact-display: 'nyt-fact-display', -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  --font-athletic: 'nyt-athletic-slab', Georgia, serif;
+  --font-schnyder: 'nyt-schnyder-s', Georgia, serif;
+  --font-ibm-plex: 'nyt-ibm-plex', ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+  --font-prototype: 'Shantell Sans', cursive;
+
+  /* ==========================================================================
+   * SECTION 2: TYPOGRAPHY -- Type Scale
+   * ==========================================================================
+   *
+   * AGENT GUIDANCE:
+   * - Always use var(--text-size-*) tokens. Never write raw px or rem values.
+   * - Match size to content hierarchy:
+   *     • Display/Hero (6xl–4xl): Page heroes, splash screens, marketing banners
+   *     • Headlines (3xl–2xl): Article titles, page titles, section openers
+   *     • Subheadings (xl–lg): Section headers, card titles
+   *     • Body (md–base): Paragraphs, form fields, general UI text
+   *     • Small (sm): Captions, metadata, timestamps, secondary info
+   *     • Extra-small (xs): Labels, overlines, legal fine print
+   * - Pair with appropriate line-height tokens (see Section 3).
+   * - For headlines, use --lh-title or --lh-heading.
+   * - For body text, use --lh-copy.
+   * ========================================================================== */
+
+  --text-size-xs: 0.6875rem;   /* 11px */
+  --text-size-sm: 0.8125rem;   /* 13px */
+  --text-size-base: 0.9375rem; /* 15px */
+  --text-size-md: 1.0625rem;   /* 17px */
+  --text-size-lg: 1.25rem;     /* 20px */
+  --text-size-xl: 1.625rem;    /* 26px */
+  --text-size-2xl: 2.125rem;   /* 34px */
+  --text-size-3xl: 2.625rem;   /* 42px */
+  --text-size-4xl: 3.25rem;    /* 52px */
+  --text-size-5xl: 4rem;       /* 64px */
+  --text-size-6xl: 5rem;       /* 80px */
+
+  /* ==========================================================================
+   * SECTION 3: TYPOGRAPHY -- Line Height
+   * ==========================================================================
+   *
+   * AGENT GUIDANCE:
+   * - Always use var(--lh-*) tokens. Never write raw unitless numbers.
+   * - Match to content type:
+   *     • --lh-solid (1): Display type only. Single-line headings, logos.
+   *     • --lh-title (1.2): Multi-line headlines. Keeps lines tight and cohesive.
+   *     • --lh-heading (1.3): Subheadings, card titles. Slightly looser than title.
+   *     • --lh-copy (1.55): Body text. Default for paragraphs, comfortable reading.
+   *     • --lh-loose (1.8): Small/dense text. Captions, metadata, fine print.
+   * - When in doubt, use --lh-copy for body and --lh-title for headings.
+   * ========================================================================== */
+
+  --lh-solid: 1;
+  --lh-title: 1.2;
+  --lh-heading: 1.3;
+  --lh-copy: 1.55;
+  --lh-loose: 1.8;
+
+  /* ==========================================================================
+   * SECTION 4: TYPOGRAPHY -- Letter Spacing
+   * ==========================================================================
+   *
+   * AGENT GUIDANCE:
+   * - Always use var(--ls-*) tokens. Never write raw em values.
+   * - Match to use case:
+   *     • --ls-tight (-0.02em): Large headlines (2xl+). Tightens display type.
+   *     • --ls-none (0): Body text. Default, no adjustment needed.
+   *     • --ls-tracked (0.05em): Uppercase labels, overlines, small caps.
+   *     • --ls-mega (0.15em): Kickers, eyebrow text, ultra-spaced labels.
+   * - Only apply letter-spacing when it serves a purpose. Most text uses --ls-none.
+   * - Pair --ls-tracked and --ls-mega with text-transform: uppercase.
+   * ========================================================================== */
+
+  --ls-tight: -0.02em;
+  --ls-none: 0;
+  --ls-tracked: 0.05em;
+  --ls-mega: 0.15em;
+
+  /* ==========================================================================
+   * SECTION 5: SPACING
+   * ==========================================================================
+   *
+   * AGENT GUIDANCE:
+   * - Always use var(--spacing-*) tokens for padding, margin, and gap.
+   *   Never write raw px or rem values for spacing.
+   * - The scale is intentionally non-linear. Common pairings:
+   *     • Tight inner padding (buttons, badges): --spacing-1 to --spacing-2
+   *     • Standard inner padding (cards, inputs): --spacing-3 to --spacing-4
+   *     • Section gaps between content blocks: --spacing-5 to --spacing-6
+   *     • Page-level vertical rhythm: --spacing-7 to --spacing-8
+   *     • Hero/large section breaks: --spacing-10 to --spacing-16
+   * - When between two token values, round DOWN to the smaller one.
+   * - Use --spacing-0 for explicit zero (reset/override), not the literal 0.
+   * ========================================================================== */
+
+  --spacing-0: 0;
+  --spacing-1: 0.25rem;  /* 4px */
+  --spacing-2: 0.5rem;   /* 8px */
+  --spacing-3: 0.75rem;  /* 12px */
+  --spacing-4: 1rem;     /* 16px */
+  --spacing-5: 1.5rem;   /* 24px */
+  --spacing-6: 2rem;     /* 32px */
+  --spacing-7: 3rem;     /* 48px */
+  --spacing-8: 4rem;     /* 64px */
+  --spacing-10: 5rem;    /* 80px */
+  --spacing-12: 6rem;    /* 96px */
+  --spacing-16: 8rem;    /* 128px */
+
+  /* ==========================================================================
+   * SECTION 6: COLORS -- Primary
+   * ==========================================================================
+   *
+   * AGENT GUIDANCE:
+   * - The two primary colors are black (#121212) and white (#ffffff).
+   * - Use --nyt-fg for all primary text and foreground elements.
+   * - Use --nyt-bg for page backgrounds and card surfaces.
+   * - These are the foundation of all NYT design. Most of a page should be
+   *   black text on white background (or vice versa in dark contexts).
+   * - Do NOT reach for accent/brand colors for body text. Use --nyt-fg.
+   * ========================================================================== */
+
+  --nyt-fg: #121212;
+  --nyt-bg: #ffffff;
+
+  /* ==========================================================================
+   * SECTION 7: COLORS -- Brand / Product
+   * ==========================================================================
+   *
+   * AGENT GUIDANCE:
+   * - These are product identity colors. Use ONLY for:
+   *     • Product logos and brand marks
+   *     • App icons and product-specific accent UI
+   *     • Data visualization where products are the category
+   * - Do NOT use brand colors for general UI elements like buttons or links.
+   *   Use --nyt-content-accent for interactive elements instead.
+   * - Each product has ONE color. Do not mix brand colors together.
+   * ========================================================================== */
+
+  --color-brand-news: #121212;
+  --color-brand-cooking: #f9351a;
+  --color-brand-games: #F8CD0F;
+  --color-brand-athletic: #121212;
+  --color-brand-wirecutter: #6085ff;
+  --color-brand-audio: #357a8a;
+
+  /* ==========================================================================
+   * SECTION 8: COLORS -- Interface (Content, Stroke, Background)
+   * ==========================================================================
+   *
+   * AGENT GUIDANCE:
+   * - Interface colors are semantic. Pick by FUNCTION, not appearance:
+   *
+   *   CONTENT (text, icons, foreground):
+   *     • --nyt-content-primary: Main text, headings, primary icons
+   *     • --nyt-content-secondary: Supporting text, descriptions, less emphasis
+   *     • --nyt-content-tertiary: Disabled text, timestamps, lowest emphasis
+   *     • --nyt-content-accent: Links, interactive text, selected states
+   *     • --nyt-content-accent-dim: Visited links, secondary interactive states
+   *     • --nyt-content-positive: Success messages, confirmations, valid states
+   *     • --nyt-content-negative: Errors, warnings, destructive actions
+   *     • --nyt-content-placeholder: Input placeholder text
+   *
+   *   STROKE (borders, dividers):
+   *     • --nyt-stroke-primary: Strong borders, active input outlines
+   *     • --nyt-stroke-secondary: Default borders, card edges, dividers
+   *     • --nyt-stroke-tertiary: Subtle separators, table borders, lightest rule
+   *
+   *   BACKGROUND (surfaces):
+   *     • --nyt-bg: Primary surface (white)
+   *     • --nyt-bg-secondary: Alternate surface, cards on colored backgrounds
+   *     • --nyt-bg-tertiary: Hover states, depressed buttons, nested surfaces
+   *     • --nyt-bg-highlight: Information callouts, selected rows, focus rings
+   *     • --nyt-bg-scrim: Modal overlays, lightbox backgrounds
+   *
+   * - Legacy aliases (--nyt-fg, --nyt-accent, etc.) still work but prefer the
+   *   semantic names above for new code.
+   * ========================================================================== */
+
+  /* Content (text, icons, foreground) */
+  --nyt-content-primary: #121212;
+  --nyt-content-secondary: #5a5a5a;
+  --nyt-content-tertiary: #8b8b8b;
+  --nyt-content-accent: #326891;
+  --nyt-content-accent-dim: #5a8faf;
+  --nyt-content-positive: #3f7f63;
+  --nyt-content-negative: #c13b2a;
+  --nyt-content-placeholder: #b3b3b3;
+
+  /* Stroke (borders, dividers) */
+  --nyt-stroke-primary: #666666;
+  --nyt-stroke-secondary: #c7c7c7;
+  --nyt-stroke-tertiary: #ececec;
+
+  /* Background (surfaces, containers) */
+  --nyt-bg-secondary: #f5f5f2;
+  --nyt-bg-tertiary: #eaeae8;
+  --nyt-bg-highlight: #f0f7fc;
+  --nyt-bg-scrim: rgba(0, 0, 0, 0.5);
+
+  /* Legacy aliases -- use semantic names above for new code */
+  --nyt-fg-dim: var(--nyt-content-secondary);
+  --nyt-fg-faint: var(--nyt-content-tertiary);
+  --nyt-accent: var(--nyt-content-accent);
+  --nyt-accent-dim: var(--nyt-content-accent-dim);
+  --nyt-positive: var(--nyt-content-positive);
+  --nyt-negative: var(--nyt-content-negative);
+  --nyt-placeholder: var(--nyt-content-placeholder);
+  --nyt-red: var(--nyt-content-negative);
+  --nyt-green: var(--nyt-content-positive);
+  --nyt-border: #ececec;
+  --nyt-border-strong: #c7c7c7;
+  --nyt-bg-alt: #f5f5f2;
+
+  /* ==========================================================================
+   * SECTION 9: COLORS -- Data Visualization
+   * ==========================================================================
+   *
+   * AGENT GUIDANCE:
+   * - Use the Stela categorical palette (--color-viz-1 through --color-viz-8)
+   *   for charts, graphs, and data visualizations with discrete categories.
+   * - Assign colors in numerical order (viz-1 first, then viz-2, etc.).
+   *   Do not cherry-pick colors out of order for aesthetic reasons.
+   * - For sequential/gradient data (heatmaps, choropleth), use the sequential
+   *   scales (--color-viz-blue-* or --color-viz-green-*). These go light→dark.
+   * - Never use data viz colors for UI elements (buttons, links, backgrounds).
+   *   They are reserved for information encoding only.
+   * - Ensure sufficient contrast between adjacent categories in your chart.
+   * ========================================================================== */
+
+  /* Stela categorical palette (use in order: viz-1, viz-2, viz-3...) */
+  --color-viz-1: #2A6586;
+  --color-viz-2: #6CBAAB;
+  --color-viz-3: #B2A5E7;
+  --color-viz-4: #F66043;
+  --color-viz-5: #D2E463;
+  --color-viz-6: #F1A05B;
+  --color-viz-7: #657D53;
+  --color-viz-8: #BD5D91;
+
+  /* Sequential scales (ordered light→dark for magnitude encoding) */
+  --color-viz-blue-1: #242b40;
+  --color-viz-blue-2: #1f497d;
+  --color-viz-blue-3: #00577e;
+  --color-viz-blue-4: #80b0c1;
+  --color-viz-green-1: #437661;
+  --color-viz-green-2: #6a9b87;
+  --color-viz-green-3: #a8ddc7;
+  --color-viz-green-4: #e2eceb;
+
+  /* ==========================================================================
+   * SECTION 9b: COLORS -- Full Palette
+   * ==========================================================================
+   *
+   * AGENT GUIDANCE:
+   * - This is the extended color palette for cases where primary, interface,
+   *   and data viz colors are insufficient.
+   * - Token format: --color-{hue}-{step} (e.g. --color-blue-500).
+   * - Steps run 100 (lightest) to 900 (darkest). 500 is the base/mid tone.
+   * - Use sparingly. The interface colors above handle the majority of cases.
+   * - Good uses: illustrations, decorative accents, status indicators, tags.
+   * - Bad uses: body text color, primary backgrounds, buttons (use interface tokens).
+   * - Pick a single hue family and vary by step for hierarchy within a component.
+   * - Ensure WCAG contrast when pairing light steps (100–300) with dark steps (700–900).
+   * ========================================================================== */
+
+  /* Gray */
+  --color-gray-100: #e0ddd4;
+  --color-gray-200: #c8c4b4;
+  --color-gray-300: #b0aa94;
+  --color-gray-400: #9c9878;
+  --color-gray-500: #888060;
+  --color-gray-600: #6c6848;
+  --color-gray-700: #545030;
+  --color-gray-800: #3c3c1c;
+  --color-gray-900: #282800;
+
+  /* Teal */
+  --color-teal-100: #d4dade;
+  --color-teal-200: #b8c4cc;
+  --color-teal-300: #9caab4;
+  --color-teal-400: #84949c;
+  --color-teal-500: #6c8088;
+  --color-teal-600: #546868;
+  --color-teal-700: #3c5050;
+  --color-teal-800: #283838;
+  --color-teal-900: #101c1c;
+
+  /* Indigo */
+  --color-indigo-100: #d0dce4;
+  --color-indigo-200: #b0c0d4;
+  --color-indigo-300: #90a4c0;
+  --color-indigo-400: #7088b0;
+  --color-indigo-500: #5570a0;
+  --color-indigo-600: #3c5488;
+  --color-indigo-700: #2c3c6c;
+  --color-indigo-800: #1c2850;
+  --color-indigo-900: #0c1438;
+
+  /* Blue */
+  --color-blue-100: #c4e0f8;
+  --color-blue-200: #a0ccf0;
+  --color-blue-300: #78b4e8;
+  --color-blue-400: #5098dc;
+  --color-blue-500: #2878cc;
+  --color-blue-600: #1860b0;
+  --color-blue-700: #104890;
+  --color-blue-800: #083470;
+  --color-blue-900: #041c50;
+
+  /* Cyan */
+  --color-cyan-100: #c8eef8;
+  --color-cyan-200: #a0e4f4;
+  --color-cyan-300: #70d8ee;
+  --color-cyan-400: #44c8e4;
+  --color-cyan-500: #20b4d8;
+  --color-cyan-600: #1098c0;
+  --color-cyan-700: #087c9c;
+  --color-cyan-800: #04607c;
+  --color-cyan-900: #004458;
+
+  /* Slate */
+  --color-slate-100: #d4e4e8;
+  --color-slate-200: #b8d4dc;
+  --color-slate-300: #9cc0cc;
+  --color-slate-400: #84acb8;
+  --color-slate-500: #6c98a8;
+  --color-slate-600: #587c8c;
+  --color-slate-700: #446470;
+  --color-slate-800: #304c58;
+  --color-slate-900: #1c3840;
+
+  /* Teal Green */
+  --color-teal-green-100: #d4ece4;
+  --color-teal-green-200: #b0dcd0;
+  --color-teal-green-300: #88ccb8;
+  --color-teal-green-400: #60bca0;
+  --color-teal-green-500: #40a888;
+  --color-teal-green-600: #288c6c;
+  --color-teal-green-700: #1c7054;
+  --color-teal-green-800: #10583c;
+  --color-teal-green-900: #084028;
+
+  /* Green */
+  --color-green-100: #d8f0d4;
+  --color-green-200: #b0e8b4;
+  --color-green-300: #80d88c;
+  --color-green-400: #55c868;
+  --color-green-500: #30b448;
+  --color-green-600: #189838;
+  --color-green-700: #0c7c28;
+  --color-green-800: #086018;
+  --color-green-900: #044410;
+
+  /* Lime */
+  --color-lime-100: #eef4c8;
+  --color-lime-200: #dced98;
+  --color-lime-300: #c8e460;
+  --color-lime-400: #b0d830;
+  --color-lime-500: #94c410;
+  --color-lime-600: #6c9800;
+  --color-lime-700: #507400;
+  --color-lime-800: #385400;
+  --color-lime-900: #243800;
+
+  /* Yellow */
+  --color-yellow-100: #fcf8c4;
+  --color-yellow-200: #f8f098;
+  --color-yellow-300: #f0e860;
+  --color-yellow-400: #e8e020;
+  --color-yellow-500: #d4cc00;
+  --color-yellow-600: #b8a800;
+  --color-yellow-700: #8c7c00;
+  --color-yellow-800: #645800;
+  --color-yellow-900: #443c00;
+
+  /* Orange */
+  --color-orange-100: #fcecc4;
+  --color-orange-200: #f8d898;
+  --color-orange-300: #f4c060;
+  --color-orange-400: #f0a420;
+  --color-orange-500: #e88800;
+  --color-orange-600: #cc6c00;
+  --color-orange-700: #a04c00;
+  --color-orange-800: #783400;
+  --color-orange-900: #501c00;
+
+  /* Red */
+  --color-red-100: #fce0d8;
+  --color-red-200: #f8c0b4;
+  --color-red-300: #f49880;
+  --color-red-400: #f07048;
+  --color-red-500: #e84828;
+  --color-red-600: #cc2818;
+  --color-red-700: #a01010;
+  --color-red-800: #780808;
+  --color-red-900: #500404;
+
+  /* Pink */
+  --color-pink-100: #fcdcec;
+  --color-pink-200: #f8b8d8;
+  --color-pink-300: #f490bc;
+  --color-pink-400: #f06ca0;
+  --color-pink-500: #e84884;
+  --color-pink-600: #cc2868;
+  --color-pink-700: #a01850;
+  --color-pink-800: #780c38;
+  --color-pink-900: #500424;
+
+  /* Violet */
+  --color-violet-100: #e8d8f0;
+  --color-violet-200: #d4bce4;
+  --color-violet-300: #b89cd4;
+  --color-violet-400: #9c80c4;
+  --color-violet-500: #8060b0;
+  --color-violet-600: #644898;
+  --color-violet-700: #4c3078;
+  --color-violet-800: #381c5c;
+  --color-violet-900: #240c40;
+
+  /* ==========================================================================
+   * SECTION 10: BORDER RADIUS
+   * ==========================================================================
+   *
+   * AGENT GUIDANCE:
+   * - Always use var(--br-*) tokens. Never write raw px values for radius.
+   * - Match to element type:
+   *     • --br-0: No rounding. Tables, full-bleed images, ruled elements.
+   *     • --br-1 (2px): Subtle. Inline code, badges, small chips.
+   *     • --br-2 (4px): Default. Inputs, buttons, small cards.
+   *     • --br-3 (8px): Medium. Cards, modals, dropdown menus.
+   *     • --br-4 (12px): Large. Hero cards, feature panels.
+   *     • --br-5 (16px): Extra-large. Marketing blocks, splash elements.
+   *     • --br-pill (9999px): Pill/capsule shapes. Tags, toggles, search bars.
+   *     • --br-full (100%): Perfect circle. Avatars, status dots, round buttons.
+   * - Be consistent: all cards at the same level should share a radius token.
+   * ========================================================================== */
+
+  --br-0: 0;
+  --br-1: 2px;
+  --br-2: 4px;
+  --br-3: 8px;
+  --br-4: 12px;
+  --br-5: 16px;
+  --br-pill: 9999px;
+  --br-full: 100%;
+
+  /* ==========================================================================
+   * SECTION 11: BOX SHADOW
+   * ==========================================================================
+   *
+   * AGENT GUIDANCE:
+   * - Always use var(--shadow-*) tokens. Never write raw box-shadow values.
+   * - Shadows encode elevation. Higher number = more elevated:
+   *     • --shadow-1: Subtle lift. Cards at rest, inputs, static containers.
+   *     • --shadow-2: Default elevation. Hovered cards, dropdowns at rest.
+   *     • --shadow-3: Medium. Active dropdowns, floating toolbars, popovers.
+   *     • --shadow-4: High. Modals, dialogs, sheets.
+   *     • --shadow-5: Maximum. Toasts, notifications, drag previews.
+   * - Only one shadow level per element. Do not stack multiple shadow tokens.
+   * - Shadows imply a light source from directly above. They look wrong on
+   *   elements pinned to the bottom of the screen -- use a border instead.
+   * ========================================================================== */
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.08);
+  --shadow-2: 0 2px 4px rgba(0, 0, 0, 0.1);
+  --shadow-3: 0 4px 8px rgba(0, 0, 0, 0.12);
+  --shadow-4: 0 8px 16px rgba(0, 0, 0, 0.14);
+  --shadow-5: 0 16px 32px rgba(0, 0, 0, 0.16);
+
+  /* ==========================================================================
+   * SECTION 12: BORDER WIDTH
+   * ==========================================================================
+   *
+   * AGENT GUIDANCE:
+   * - Always use var(--bw-*) tokens. Never write raw border widths.
+   * - Match to visual weight:
+   *     • --bw-0: No border (use to override/reset).
+   *     • --bw-1 (1px): Default. Most borders, dividers, input outlines.
+   *     • --bw-2 (2px): Emphasis. Active states, selected tabs, focus rings.
+   *     • --bw-3 (4px): Strong. Section dividers, brand accents, thick rules.
+   *     • --bw-4 (8px): Statement. Decorative borders, pull quote markers.
+   * - Pair with --nyt-stroke-* color tokens for the border color.
+   * - Example: border: var(--bw-1) solid var(--nyt-stroke-tertiary);
+   * ========================================================================== */
+
+  --bw-0: 0;
+  --bw-1: 1px;
+  --bw-2: 2px;
+  --bw-3: 4px;
+  --bw-4: 8px;
+
+  /* ==========================================================================
+   * SECTION 13: TRANSITIONS
+   * ==========================================================================
+   *
+   * AGENT GUIDANCE:
+   * - Always use var(--ease-*) tokens. Never write raw transition values.
+   * - Match to interaction type:
+   *     • --ease-fast (0.1s): Micro-interactions. Hover color changes, opacity
+   *       toggles, icon rotations. Feels instant and responsive.
+   *     • --ease-normal (0.2s): Default. Button hovers, card lifts, focus
+   *       states. The standard "something changed" speed.
+   *     • --ease-slow (0.4s): Deliberate motion. Panel slides, accordion opens,
+   *       page transitions. Use sparingly -- slow transitions feel laggy.
+   * - Apply to the specific property, not `all`:
+   *   Good: transition: background var(--ease-fast);
+   *   Bad:  transition: all var(--ease-fast);
+   * ========================================================================== */
+
+  --ease-fast: 0.1s ease;
+  --ease-normal: 0.2s ease;
+  --ease-slow: 0.4s ease;
+
+  /* ==========================================================================
+   * SECTION 14: MAX-WIDTH & SIZING
+   * ==========================================================================
+   *
+   * AGENT GUIDANCE:
+   * - Use max-width tokens to constrain content width:
+   *     • --mw-narrow (560px): Focused reading. Login forms, single-column text.
+   *     • --mw-container (760px): Standard content. Articles, documentation.
+   *     • --mw-wide (960px): Expanded content. Dashboards, multi-column layouts.
+   *     • --mw-full (1200px): Full-width. Landing pages, data-dense views.
+   * - Use proportional size tokens for grid/flex children:
+   *     • --size-quarter, --size-third, --size-half, etc.
+   * - Combine max-width with `margin: 0 auto` for centered containers.
+   * ========================================================================== */
+
+  /* Max-width */
+  --mw-narrow: 560px;
+  --mw-container: 760px;
+  --mw-wide: 960px;
+  --mw-full: 1200px;
+
+  /* Sizing -- proportional */
+  --size-quarter: 25%;
+  --size-third: 33.333%;
+  --size-half: 50%;
+  --size-two-thirds: 66.666%;
+  --size-three-quarters: 75%;
+  --size-full: 100%;
+}
+
+/* ==========================================================================
+ * DOCUMENT DEFAULTS
+ * ==========================================================================
+ *
+ * AGENT GUIDANCE:
+ * - These base styles apply automatically when nyt.css is loaded.
+ * - Do NOT override these unless building a deliberately non-standard layout.
+ * - The defaults set: box-sizing border-box, Franklin body font at 15px,
+ *   NYT foreground color, white background, and subpixel antialiasing.
+ * - Headings default to Franklin Bold with tight line-height.
+ * - Links default to accent blue with no underline (underline on hover).
+ * ========================================================================== */
+
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  font-family: var(--font-franklin);
+  font-weight: 500;
+  font-size: var(--text-size-base);
+  line-height: 1.55;
+  color: var(--nyt-fg);
+  background: var(--nyt-bg);
+  margin: 0;
+  -webkit-font-smoothing: subpixel-antialiased;
+}
+
+/* Typography defaults */
+h1, h2, h3, h4, h5, h6 { font-family: var(--font-franklin); font-weight: 700; line-height: 1.2; margin: 0; }
+h1 { font-size: var(--text-size-2xl); }
+h2 { font-size: var(--text-size-lg); }
+h3 { font-size: var(--text-size-md); }
+p { margin: 0 0 1em; }
+a { color: var(--nyt-content-accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code { font-family: var(--font-ibm-plex); font-size: 0.88em; background: var(--nyt-bg-secondary); padding: 1px 4px; border-radius: 3px; border: 1px solid var(--nyt-stroke-tertiary); }
+hr { border: none; border-top: 1px solid var(--nyt-stroke-tertiary); margin: var(--spacing-6) 0; }
+
+/* Utility: max-width container */
+.container { max-width: 760px; margin: 0 auto; padding: 0 var(--spacing-6); }
+.container-wide { max-width: 960px; margin: 0 auto; padding: 0 var(--spacing-6); }

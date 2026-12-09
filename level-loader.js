@@ -1,0 +1,118 @@
+// Game-side support for editor-made levels: fetch published levels and turn level
+// data into p5play sprites. index.js owns the groups; they're passed in.
+import { OBJECT_TYPES, validateLevel } from "./level-schema.js";
+
+export const TEST_LEVEL_STORAGE_KEY = "carrot-hero:test-level";
+
+export async function loadPublishedLevels(baseUrl = "./levels/", fetchFn = fetch) {
+  try {
+    const res = await fetchFn(`${baseUrl}manifest.json`, { cache: "no-cache" });
+    if (!res.ok) return [];
+    const { levels: entries } = await res.json();
+    const loaded = await Promise.all(
+      entries.map(async (entry) => {
+        try {
+          const levelRes = await fetchFn(`${baseUrl}${entry.file}`, { cache: "no-cache" });
+          const level = await levelRes.json();
+          const { ok, errors } = validateLevel(level);
+          if (!ok) throw new Error(errors.join(" "));
+          return level;
+        } catch (err) {
+          // One broken file shouldn't take the whole game down.
+          console.warn(`Skipping level "${entry.id}":`, err.message);
+          return null;
+        }
+      })
+    );
+    return loaded.filter(Boolean);
+  } catch (err) {
+    console.warn("Could not load published levels:", err.message);
+    return [];
+  }
+}
+
+// The editor's Test button stores the draft here and opens the game with ?test=1.
+export function loadTestLevel(storage = globalThis.localStorage, search = globalThis.location?.search ?? "") {
+  if (!new URLSearchParams(search).has("test")) return null;
+  try {
+    const level = JSON.parse(storage.getItem(TEST_LEVEL_STORAGE_KEY));
+    return validateLevel(level).ok ? level : null;
+  } catch {
+    return null;
+  }
+}
+
+// Bumped to stop every running bug patrol (new level built, or level cleared).
+let patrolRun = 0;
+export function stopPatrols() {
+  patrolRun++;
+}
+
+async function patrol(bug, distance, run) {
+  while (run === patrolRun && !bug.removed) {
+    bug.mirror.x = true;
+    await bug.move(distance);
+    if (run !== patrolRun || bug.removed) return;
+    bug.mirror.x = false;
+    await bug.move(-distance);
+  }
+}
+
+// The tutorial text for wherever the player is standing; first matching range wins.
+export function messageAt(level, x) {
+  return level.messages?.find((m) => x > m.from && x < m.to)?.text ?? "";
+}
+
+// groups: { walls, ground, platform, falling, spikes, bugs, carrots, exit }
+// groundImage(width) supplies the sprite image for a ground piece of that width.
+// Returns the player's start position and the exit sprite.
+export function buildLevel(level, groups, { groundImage = () => "./assets/Ground.png" } = {}) {
+  stopPatrols();
+  const run = patrolRun;
+  const { world } = level;
+
+  new groups.walls.Sprite(world.left, 250);
+  new groups.walls.Sprite(world.right, 250);
+  const span = world.right - world.left;
+  const ceiling = new groups.walls.Sprite((world.left + world.right) / 2, world.ceiling, 30, span + 2000);
+  ceiling.rotation = 90;
+
+  let start = { x: 0, y: 0 };
+  let exitSprite = null;
+  for (const obj of level.objects) {
+    const { box } = OBJECT_TYPES[obj.type];
+    switch (obj.type) {
+      case "start":
+        start = { x: obj.x, y: obj.y };
+        break;
+      case "ground": {
+        const sprite = new groups.ground.Sprite(obj.x, obj.y, obj.w, box.h);
+        sprite.img = groundImage(obj.w);
+        break;
+      }
+      case "platform":
+        new groups.platform.Sprite(obj.x, obj.y);
+        break;
+      case "falling":
+        new groups.falling.Sprite(obj.x, obj.y);
+        break;
+      case "spikes": {
+        const sprite = new groups.spikes.Sprite(obj.x, obj.y);
+        if (obj.flip) sprite.mirror.x = true;
+        break;
+      }
+      case "bug": {
+        const bug = new groups.bugs.Sprite(obj.x, obj.y);
+        if (obj.patrol > 0) patrol(bug, obj.patrol, run);
+        break;
+      }
+      case "carrot":
+        new groups.carrots.Sprite(obj.x, obj.y);
+        break;
+      case "exit":
+        exitSprite = new groups.exit.Sprite(obj.x, obj.y);
+        break;
+    }
+  }
+  return { start, exitSprite };
+}

@@ -8,7 +8,7 @@ module.exports = {
   },
   plugins: [
     copy({
-      targets: [{ src: ["index.html", "assets"], dest: "dist" }],
+      targets: [{ src: ["index.html", "assets", "editor.html", "editor", "levels", "level-schema.js", "level-loader.js"], dest: "dist" }],
     }),
     nodeResolve(),
   ],

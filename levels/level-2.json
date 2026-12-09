@@ -1,0 +1,257 @@
+{
+  "version": 1,
+  "id": "level-2",
+  "name": "Level 2",
+  "author": "Carrot Hero",
+  "messages": [
+    {
+      "from": -800,
+      "to": -375,
+      "text": "Seems like you got a hang of it. Onto level 2!"
+    }
+  ],
+  "world": {
+    "left": -790,
+    "right": 5250,
+    "ceiling": -500,
+    "manual": true
+  },
+  "objects": [
+    {
+      "type": "start",
+      "x": -750,
+      "y": 450
+    },
+    {
+      "type": "ground",
+      "x": 0,
+      "y": 500,
+      "w": 5600
+    },
+    {
+      "type": "ground",
+      "x": 4000,
+      "y": 500,
+      "w": 3000
+    },
+    {
+      "type": "bug",
+      "x": 1250,
+      "y": 450,
+      "patrol": 200
+    },
+    {
+      "type": "bug",
+      "x": 1750,
+      "y": 450,
+      "patrol": 200
+    },
+    {
+      "type": "carrot",
+      "x": 300,
+      "y": -125
+    },
+    {
+      "type": "carrot",
+      "x": 1535,
+      "y": 425
+    },
+    {
+      "type": "carrot",
+      "x": 2677,
+      "y": 100
+    },
+    {
+      "type": "carrot",
+      "x": 3000,
+      "y": 300
+    },
+    {
+      "type": "carrot",
+      "x": 4400,
+      "y": 10
+    },
+    {
+      "type": "falling",
+      "x": 4300,
+      "y": 120
+    },
+    {
+      "type": "spikes",
+      "x": 2545,
+      "y": 385,
+      "flip": false
+    },
+    {
+      "type": "spikes",
+      "x": 2810,
+      "y": 385,
+      "flip": true
+    },
+    {
+      "type": "platform",
+      "x": 476,
+      "y": -63
+    },
+    {
+      "type": "platform",
+      "x": 714,
+      "y": -34
+    },
+    {
+      "type": "platform",
+      "x": 833,
+      "y": -34
+    },
+    {
+      "type": "platform",
+      "x": 952,
+      "y": -34
+    },
+    {
+      "type": "platform",
+      "x": 1190,
+      "y": 53
+    },
+    {
+      "type": "platform",
+      "x": 1309,
+      "y": 82
+    },
+    {
+      "type": "platform",
+      "x": 1428,
+      "y": 82
+    },
+    {
+      "type": "platform",
+      "x": 1666,
+      "y": 169
+    },
+    {
+      "type": "platform",
+      "x": 1785,
+      "y": 169
+    },
+    {
+      "type": "platform",
+      "x": 4165,
+      "y": 198
+    },
+    {
+      "type": "platform",
+      "x": 2618,
+      "y": 343
+    },
+    {
+      "type": "platform",
+      "x": 2737,
+      "y": 343
+    },
+    {
+      "type": "platform",
+      "x": 3927,
+      "y": 343
+    },
+    {
+      "type": "platform",
+      "x": 4046,
+      "y": 343
+    },
+    {
+      "type": "platform",
+      "x": 2023,
+      "y": 372
+    },
+    {
+      "type": "platform",
+      "x": 2618,
+      "y": 372
+    },
+    {
+      "type": "platform",
+      "x": 2737,
+      "y": 372
+    },
+    {
+      "type": "platform",
+      "x": 833,
+      "y": 401
+    },
+    {
+      "type": "platform",
+      "x": 2023,
+      "y": 401
+    },
+    {
+      "type": "platform",
+      "x": 2618,
+      "y": 401
+    },
+    {
+      "type": "platform",
+      "x": 2737,
+      "y": 401
+    },
+    {
+      "type": "platform",
+      "x": 3808,
+      "y": 401
+    },
+    {
+      "type": "platform",
+      "x": 357,
+      "y": 430
+    },
+    {
+      "type": "platform",
+      "x": 833,
+      "y": 430
+    },
+    {
+      "type": "platform",
+      "x": 2023,
+      "y": 430
+    },
+    {
+      "type": "platform",
+      "x": 2618,
+      "y": 430
+    },
+    {
+      "type": "platform",
+      "x": 2737,
+      "y": 430
+    },
+    {
+      "type": "platform",
+      "x": 357,
+      "y": 459
+    },
+    {
+      "type": "platform",
+      "x": 833,
+      "y": 459
+    },
+    {
+      "type": "platform",
+      "x": 2023,
+      "y": 459
+    },
+    {
+      "type": "platform",
+      "x": 2618,
+      "y": 459
+    },
+    {
+      "type": "platform",
+      "x": 2737,
+      "y": 459
+    },
+    {
+      "type": "exit",
+      "x": 5000,
+      "y": 275
+    }
+  ]
+}
