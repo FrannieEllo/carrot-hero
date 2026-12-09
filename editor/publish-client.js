@@ -9,26 +9,30 @@ async function request(url, options) {
   return body;
 }
 
-export async function detectPublishServer() {
+// What the dev server will do when you publish: { target: "pull-request" | "local", repo?, dryRun? },
+// or null when there is no server (a static host), where Publish downloads a file instead.
+export async function getPublishInfo() {
   try {
     const status = await request("/api/status");
-    return status.canPublish === true;
+    return status.canPublish === true ? status : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
-// Works on any host: the manifest is just a static file.
-export async function fetchPublished() {
+// With a server the list is whatever is live (on GitHub's main, or in ./levels when local);
+// without one it falls back to the manifest bundled with the page.
+export async function fetchPublished(viaServer) {
   try {
-    const { levels } = await request("./levels/manifest.json");
+    const { levels } = await request(viaServer ? "/api/levels" : "./levels/manifest.json");
     return Array.isArray(levels) ? levels : [];
   } catch {
     return [];
   }
 }
 
-export const fetchPublishedLevel = (file) => request(`./levels/${encodeURIComponent(file)}`);
+export const fetchPublishedLevel = (file, viaServer) => request(viaServer ? `/api/levels/file/${encodeURIComponent(file)}` : `./levels/${encodeURIComponent(file)}`);
+export const releaseStatus = (number) => request(`/api/releases/${number}`);
 export const publishLevel = (level) => request("/api/levels", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(level) });
 export const unpublishLevel = (id) => request(`/api/levels/${encodeURIComponent(id)}`, { method: "DELETE", headers: JSON_HEADERS });
 export const reorderPublished = (order) => request("/api/levels/order", { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ order }) });

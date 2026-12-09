@@ -53,13 +53,19 @@
           <p class="next-step" id="next-step" aria-live="polite"></p>
           <div class="button-row">
             <button class="btn" id="test" type="button">▶ Test level</button>
-            <button class="btn" id="publish" type="button">Publish</button>
+            <button class="btn" id="publish" type="button" aria-describedby="publish-tip">Publish</button>
+            <span class="tip">
+              <button class="tip-trigger" id="publish-info" type="button" aria-label="How publishing works" aria-describedby="publish-tip">i</button>
+              <span class="tip-body" id="publish-tip" role="tooltip"></span>
+            </span>
           </div>
+          <a class="release-link" id="release-link" href="#" target="_blank" rel="noopener" hidden></a>
         </div>
         <div class="info-meta">
           <ol class="stepper" id="stepper" aria-label="Publishing stage">
             <li data-step="draft">Draft</li>
             <li data-step="tested">Tested</li>
+            <li data-step="review" hidden>In review</li>
             <li data-step="live">Live</li>
           </ol>
           <span class="chip" id="status-chip" role="status"></span>
@@ -187,6 +193,13 @@
       <section id="panel-live" role="tabpanel" aria-labelledby="tab-live" hidden>
         <p class="hint" id="published-hint"></p>
         <ol class="rows" id="published-list"></ol>
+        <div class="order-bar" id="order-bar" hidden>
+          <p id="order-bar-text">You've changed the order.</p>
+          <div class="button-row">
+            <button class="btn" id="reset-order" type="button">Undo</button>
+            <button class="btn btn-primary" id="apply-order" type="button">Send new order</button>
+          </div>
+        </div>
       </section>
     </dialog>
 
@@ -208,6 +221,8 @@
         <h2 id="publish-title">Publish</h2>
       </div>
       <p id="publish-body"></p>
+      <ol class="publish-steps" id="publish-steps" hidden></ol>
+      <p class="hint" id="publish-footnote"></p>
       <div class="button-row">
         <button class="btn" id="cancel-publish" type="button">Cancel</button>
         <button class="btn btn-primary" id="confirm-publish" type="button">Publish</button>
@@ -223,7 +238,8 @@
       <ol class="help-steps">
         <li><strong>Draft</strong> — drag pieces onto the level. Changes save automatically in this browser.</li>
         <li><strong>Tested</strong> — press Test level and walk to the barn. Editing the level clears this stage.</li>
-        <li><strong>Live</strong> — Publish adds the level to the game, after the last live level.</li>
+        <li><strong>In review</strong> — Publish opens a pull request on GitHub. Nothing is live yet: the repository owner reviews it and clicks Merge.</li>
+        <li><strong>Live</strong> — once merged, players get the level within about 5 minutes. No deploy needed.</li>
       </ol>
       <h3 class="help-heading">Shortcuts</h3>
       <dl class="shortcuts">

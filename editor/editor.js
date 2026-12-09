@@ -14,6 +14,9 @@ let record = null;          // { level, testedFingerprint, publishedSnapshot }
 let selected = null;        // index into level.objects
 let published = [];         // manifest entries
 let canPublish = false;     // true when running under the dev server
+let publishInfo = null;     // what Publish does here: { target: "pull-request" | "local", repo?, dryRun? }
+let pendingOrder = null;    // ids in the order being arranged in the Live tab, before it is sent
+const usesPullRequests = () => publishInfo?.target === "pull-request";
 let saveTimer = 0;
 let toastTimer = 0;
 let lastSavedAt = null;
@@ -46,6 +49,7 @@ function openRecord(next) {
   selected = null;
   history.clear();
   drafts.setCurrentId(level().id);
+  refreshReleaseState();
   $("level-name").value = level().name;
   $("level-author").value = level().author;
   refresh();
@@ -141,13 +145,21 @@ const stage = createStage($("stage"), {
   readout: (text) => ($("readout").textContent = text),
 });
 
-function toast(message, tone = "info") {
+function toast(message, tone = "info", link = null) {
   const el = $("toast");
   el.textContent = message;
+  if (link) {
+    const a = document.createElement("a");
+    a.href = link.href;
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.textContent = link.label;
+    el.append(" ", a);
+  }
   el.dataset.tone = tone;
   el.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (el.hidden = true), 4000);
+  toastTimer = setTimeout(() => (el.hidden = true), link ? 12000 : 4000);
 }
 
 const isTested = () => record.testedFingerprint === playableFingerprint(level());
@@ -255,8 +267,18 @@ function refreshChecks() {
 // Where a draft is in its life: draft -> tested -> live. Used by the Info Bar and the levels list.
 function stageOf(rec) {
   if (rec.publishedSnapshot === JSON.stringify(rec.level)) return "live";
+  if (rec.pendingRelease?.snapshot === JSON.stringify(rec.level)) return "review";
   if (rec.testedFingerprint === playableFingerprint(rec.level)) return "tested";
   return "draft";
+}
+
+// What the little "i" next to Publish says, so nobody has to guess what the button does.
+function publishExplanation() {
+  if (!canPublish) return "This copy of the editor can't publish. Publish downloads the level file, which you add to the levels/ folder.";
+  if (usesPullRequests()) {
+    return `${publishInfo.dryRun ? "Dry run: nothing will actually be created. " : ""}Publishing doesn't make the level live straight away. It opens a pull request on GitHub for the repository owner to review and merge. Once it's merged, players get the level within about 5 minutes.`;
+  }
+  return "Publishing saves the level into this project's levels/ folder. It reaches players once those files are committed and merged to main.";
 }
 
 function refreshStatus(valid) {
@@ -264,9 +286,17 @@ function refreshStatus(valid) {
   const entry = publishedEntry();
   const stageNow = stageOf(record);
   const unchanged = stageNow === "live";
+  const inReview = stageNow === "review";
+  const pending = record.pendingRelease;
   if (unchanged) {
     chip.textContent = "Published";
     chip.dataset.tone = "positive";
+  } else if (inReview) {
+    chip.textContent = `Waiting for the owner to merge #${pending.number}`;
+    chip.dataset.tone = "accent";
+  } else if (pending) {
+    chip.textContent = `Pull request #${pending.number} is open, without your newer edits`;
+    chip.dataset.tone = "accent";
   } else if (entry || record.publishedSnapshot) {
     chip.textContent = "Published · unpublished changes";
     chip.dataset.tone = "accent";
@@ -274,37 +304,52 @@ function refreshStatus(valid) {
     chip.textContent = "";
   }
 
-  const order = ["draft", "tested", "live"];
-  document.querySelectorAll("#stepper li").forEach((li) => {
-    const at = order.indexOf(li.dataset.step);
-    li.dataset.state = at < order.indexOf(stageNow) ? "done" : at === order.indexOf(stageNow) ? "current" : "todo";
-    li.toggleAttribute("aria-current", at === order.indexOf(stageNow));
+  // Draft -> Tested -> (In review ->) Live. The review step only exists when publishing opens a pull request.
+  const steps = usesPullRequests() ? ["draft", "tested", "review", "live"] : ["draft", "tested", "live"];
+  document.querySelector('#stepper [data-step="review"]').hidden = !usesPullRequests();
+  document.querySelectorAll("#stepper li:not([hidden])").forEach((li) => {
+    const at = steps.indexOf(li.dataset.step);
+    li.dataset.state = at < steps.indexOf(stageNow) ? "done" : at === steps.indexOf(stageNow) ? "current" : "todo";
+    li.toggleAttribute("aria-current", at === steps.indexOf(stageNow));
   });
 
-  $("publish").disabled = !(valid && isTested()) || unchanged;
-  $("publish").textContent = canPublish ? (entry ? "Update published level" : "Publish") : "Download level file";
+  $("publish").disabled = !(valid && isTested()) || unchanged || inReview;
+  $("publish").textContent = !canPublish ? "Download level file" : inReview ? "Awaiting review" : entry ? "Update published level" : "Publish";
   $("publish").title = !valid
     ? "Fix the problems in Level check first."
     : !isTested()
       ? "Test the level and reach the barn to unlock publishing."
-      : unchanged
-        ? "No changes since the last publish."
-        : "";
+      : inReview
+        ? "The pull request is waiting for the owner to merge it."
+        : unchanged
+          ? "No changes since the last publish."
+          : "";
+  $("publish-tip").textContent = publishExplanation();
   $("test").disabled = !valid;
 
   // One primary button at a time: whatever the next step is.
   $("test").dataset.primary = String(valid && !isTested());
-  $("publish").dataset.primary = String(valid && isTested() && !unchanged);
+  $("publish").dataset.primary = String(valid && isTested() && !unchanged && !inReview);
   const index = published.findIndex((p) => p.id === level().id);
   $("next-step").textContent = !valid
     ? "Fix the problems in Level check to continue"
     : !isTested()
       ? "Next: test the level"
-      : unchanged
-        ? `Live in the game as level ${index + 1}`
-        : canPublish
-          ? "Next: publish it to the game"
-          : "Next: download the level file";
+      : inReview
+        ? "Waiting for the owner to merge the pull request"
+        : unchanged
+          ? `Live in the game as level ${index + 1}`
+          : !canPublish
+            ? "Next: download the level file"
+            : usesPullRequests()
+              ? "Next: publish (opens a pull request for the owner)"
+              : "Next: publish it to the game";
+  const link = $("release-link");
+  link.hidden = !(pending && usesPullRequests());
+  if (!link.hidden) {
+    link.href = pending.url;
+    link.textContent = `View pull request #${pending.number} ↗`;
+  }
   $("crumb-position").textContent = index >= 0 ? `Level ${index + 1}` : "New level";
   $("level-id").textContent = level().id;
 }
@@ -521,42 +566,109 @@ function downloadLevelFile() {
 
 $("publish").addEventListener("click", () => {
   const entry = publishedEntry();
-  $("publish-title").textContent = canPublish ? (entry ? "Update published level" : "Publish to Carrot Hero") : "Download level file";
-  $("publish-body").textContent = canPublish
-    ? entry
-      ? `This replaces “${entry.name}” in the game for everyone who plays it.`
-      : `“${level().name}” will be added to the game as level ${published.length + 1}, after the current last level.`
-    : "This copy of the editor isn't connected to the game's files, so it can't publish directly. You'll get a level file: add it to the levels/ folder and list it in levels/manifest.json, or run the editor locally with npm start and publish from there.";
-  $("confirm-publish").textContent = canPublish ? "Publish" : "Download";
+  const name = level().name || "Untitled level";
+  const steps = $("publish-steps");
+  steps.replaceChildren();
+  if (usesPullRequests()) {
+    const where = entry ? ", replacing the version that's there now" : `, as level ${published.length + 1}`;
+    $("publish-title").textContent = `Publish “${name}”`;
+    $("publish-body").textContent = "This doesn't make the level live yet. It asks the repository owner to approve it.";
+    for (const text of [
+      `We open a pull request on ${publishInfo.repo} that adds “${name}”${where}.`,
+      "The repository owner reviews it and clicks Merge.",
+      "Once it's merged, players get the level within about 5 minutes. No deploy is needed.",
+    ]) {
+      const li = document.createElement("li");
+      li.textContent = text;
+      steps.append(li);
+    }
+    steps.hidden = false;
+    $("publish-footnote").textContent = publishInfo.dryRun
+      ? "Dry run: nothing will be created on GitHub."
+      : "You can keep editing while you wait. To cancel, close the pull request on GitHub.";
+    $("confirm-publish").textContent = publishInfo.dryRun ? "Run dry run" : "Open pull request";
+  } else {
+    steps.hidden = true;
+    $("publish-title").textContent = canPublish ? "Save to the game's files" : "Download level file";
+    $("publish-body").textContent = canPublish
+      ? "This saves the level into this project's levels/ folder."
+      : "This copy of the editor isn't connected to the game's files, so it can't publish directly. You'll get a level file: add it to the levels/ folder and list it in levels/manifest.json, or run the editor locally with npm start and publish from there.";
+    $("publish-footnote").textContent = canPublish ? "It reaches players only once you commit the changed files and merge them to main." : "";
+    $("confirm-publish").textContent = canPublish ? "Save" : "Download";
+  }
   $("publish-dialog").showModal();
 });
 $("cancel-publish").addEventListener("click", () => $("publish-dialog").close());
 $("confirm-publish").addEventListener("click", async () => {
-  $("publish-dialog").close();
-  if (!canPublish) return downloadLevelFile();
+  if (!canPublish) {
+    $("publish-dialog").close();
+    return downloadLevelFile();
+  }
+  const button = $("confirm-publish");
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = usesPullRequests() ? "Opening pull request…" : "Saving…";
   try {
-    if (!record.publishedSnapshot && !publishedEntry()) {
-      // The id became the filename; use the final name rather than the one the draft started with.
+    if (!record.publishedSnapshot && !record.pendingRelease && !publishedEntry()) {
+      // The id becomes the filename; use the final name rather than the one the draft started with.
       const oldId = level().id;
       level().id = newLevelId(level().name);
       drafts.remove(oldId);
       drafts.setCurrentId(level().id);
       history.clear(); // old snapshots carry the old id
     }
-    const manifest = await api.publishLevel(level());
-    published = manifest.levels;
-    record.publishedSnapshot = snapshot();
+    const result = await api.publishLevel(level());
+    published = result.levels;
+    if (usesPullRequests()) {
+      const { release } = result;
+      if (release.dryRun) {
+        toast(`Dry run only: a real publish would open a pull request changing ${release.files.join(" and ")}.`);
+      } else {
+        record.pendingRelease = { number: release.number, url: release.url, snapshot: snapshot() };
+        toast(`Pull request #${release.number} opened. The level goes live once the owner merges it.`, "info", { href: release.url, label: "View on GitHub" });
+      }
+    } else {
+      record.publishedSnapshot = snapshot();
+      toast(`Saved as level ${published.findIndex((p) => p.id === level().id) + 1}.`);
+    }
     saveNow();
     refresh();
-    toast(`Published as level ${published.findIndex((p) => p.id === level().id) + 1}.`);
   } catch (err) {
     toast(`Publish failed: ${err.message}`, "error");
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
+    $("publish-dialog").close();
   }
 });
 
+// A pull request opened earlier may have been merged or closed since: check, and update the stage.
+async function refreshReleaseState() {
+  const pending = record?.pendingRelease;
+  if (!pending || !usesPullRequests() || publishInfo.dryRun) return;
+  try {
+    const status = await api.releaseStatus(pending.number);
+    if (status.state === "open" || record.pendingRelease !== pending) return;
+    record.pendingRelease = null;
+    if (status.state === "merged") {
+      record.publishedSnapshot = pending.snapshot;
+      published = await api.fetchPublished(true);
+      toast(`Pull request #${pending.number} was merged. Players will get “${level().name}” within about 5 minutes.`);
+    } else {
+      toast(`Pull request #${pending.number} was closed without merging, so the level isn't live.`, "error");
+    }
+    saveNow();
+    refresh();
+  } catch {
+    /* offline or rate-limited: try again at the next check */
+  }
+}
+setInterval(refreshReleaseState, 30000);
+window.addEventListener("focus", refreshReleaseState);
+
 // ---------- level manager ----------
 
-const STAGE_CHIPS = { draft: { text: "Draft", tone: "" }, tested: { text: "Tested", tone: "accent" }, live: { text: "Live", tone: "positive" } };
+const STAGE_CHIPS = { draft: { text: "Draft", tone: "" }, tested: { text: "Tested", tone: "accent" }, review: { text: "In review", tone: "accent" }, live: { text: "Live", tone: "positive" } };
 
 function row({ title, meta, buttons, stage }) {
   const li = document.createElement("li");
@@ -619,12 +731,18 @@ function renderManager() {
 
   $("count-drafts").textContent = all.length;
   $("count-live").textContent = published.length;
-  $("published-hint").textContent = canPublish
-    ? "The game plays these in order, top to bottom. Level 1 is the first one listed."
-    : "Read-only here — run the editor locally (npm start) to reorder or unpublish.";
+  $("published-hint").textContent = !canPublish
+    ? "Read-only here — run the editor locally (npm start) to reorder or unpublish."
+    : usesPullRequests()
+      ? "What players have right now, in play order. Removing a level or changing the order opens a pull request, and takes effect once the owner merges it."
+      : "The game plays these in order, top to bottom. Level 1 is the first one listed.";
+  const shown = orderedPublished();
+  const changed = pendingOrder !== null && pendingOrder.join() !== published.map((p) => p.id).join();
+  $("order-bar").hidden = !changed;
+  $("order-bar-text").textContent = usesPullRequests() ? "You've rearranged the levels. Sending it opens a pull request for the owner." : "You've rearranged the levels.";
   $("published-list").replaceChildren(
     ...(published.length
-      ? published.map((p, i) =>
+      ? shown.map((p, i) =>
           row({
             stage: "live",
             title: `${i + 1}. ${p.name}`,
@@ -634,7 +752,7 @@ function renderManager() {
               ...(canPublish
                 ? [
                     { label: "↑", disabled: i === 0, onClick: () => movePublished(i, -1) },
-                    { label: "↓", disabled: i === published.length - 1, onClick: () => movePublished(i, 1) },
+                    { label: "↓", disabled: i === shown.length - 1, onClick: () => movePublished(i, 1) },
                     { label: "Unpublish", danger: true, onClick: () => unpublish(p) },
                   ]
                 : []),
@@ -649,7 +767,7 @@ function duplicateDraft(source) {
   const copy = JSON.parse(JSON.stringify(source.level));
   copy.name = `${copy.name} copy`.slice(0, 60);
   copy.id = newLevelId(copy.name);
-  const next = { level: copy, testedFingerprint: source.testedFingerprint, publishedSnapshot: null };
+  const next = { level: copy, testedFingerprint: source.testedFingerprint, publishedSnapshot: null, pendingRelease: null };
   drafts.save(next);
   renderManager();
 }
@@ -665,7 +783,7 @@ async function editPublished(entry) {
     if (existing) {
       openRecord(existing);
     } else {
-      const fetched = await api.fetchPublishedLevel(entry.file);
+      const fetched = await api.fetchPublishedLevel(entry.file, canPublish);
       const { ok, errors } = validateLevel(fetched);
       if (!ok) throw new Error(errors[0]);
       const next = { level: fetched, testedFingerprint: playableFingerprint(fetched), publishedSnapshot: JSON.stringify(fetched) };
@@ -677,34 +795,73 @@ async function editPublished(entry) {
     toast(`Couldn't open that level: ${err.message}`, "error");
   }
 }
-async function movePublished(index, delta) {
-  const order = published.map((p) => p.id);
-  [order[index], order[index + delta]] = [order[index + delta], order[index]];
-  try {
-    published = (await api.reorderPublished(order)).levels;
-    renderManager();
-  } catch (err) {
-    toast(`Couldn't reorder: ${err.message}`, "error");
-  }
+// The Live list as currently arranged (not yet sent): reordering is staged so that moving a level
+// two places doesn't open two pull requests, or briefly publish an in-between order.
+function orderedPublished() {
+  if (!pendingOrder) return published;
+  const byId = new Map(published.map((p) => [p.id, p]));
+  return pendingOrder.filter((id) => byId.has(id)).map((id) => byId.get(id));
 }
-async function unpublish(entry) {
-  if (!confirm(`Remove “${entry.name}” from the game? You can keep editing it as a draft.`)) return;
+function movePublished(index, delta) {
+  const order = orderedPublished().map((p) => p.id);
+  [order[index], order[index + delta]] = [order[index + delta], order[index]];
+  pendingOrder = order;
+  renderManager();
+}
+$("reset-order").addEventListener("click", () => {
+  pendingOrder = null;
+  renderManager();
+});
+$("apply-order").addEventListener("click", async () => {
+  const button = $("apply-order");
+  button.disabled = true;
   try {
-    published = (await api.unpublishLevel(entry.id)).levels;
-    const local = drafts.get(entry.id);
-    if (local) { // so the draft no longer claims to be live
-      local.publishedSnapshot = null;
-      drafts.save(local);
-      if (local.level.id === level().id) record.publishedSnapshot = null;
+    const result = await api.reorderPublished(pendingOrder);
+    published = result.levels;
+    pendingOrder = null;
+    renderManager();
+    announceRelease(result.release, "The new order");
+  } catch (err) {
+    toast(`Couldn't send the new order: ${err.message}`, "error");
+  } finally {
+    button.disabled = false;
+  }
+});
+
+// Tell the user what a pull-request-based change did (or, in a dry run, would have done).
+function announceRelease(release, what) {
+  if (!usesPullRequests() || !release) return;
+  if (release.dryRun) return toast(`Dry run only: a real change would open a pull request touching ${release.files.join(" and ")}.`);
+  toast(`Pull request #${release.number} opened. ${what} goes live once the owner merges it.`, "info", { href: release.url, label: "View on GitHub" });
+}
+
+async function unpublish(entry) {
+  const question = usesPullRequests()
+    ? `Open a pull request to remove “${entry.name}” from the game? It stays live until the owner merges it, and you can keep editing it as a draft.`
+    : `Remove “${entry.name}” from the game? You can keep editing it as a draft.`;
+  if (!confirm(question)) return;
+  try {
+    const result = await api.unpublishLevel(entry.id);
+    published = result.levels;
+    if (!usesPullRequests()) {
+      const local = drafts.get(entry.id);
+      if (local) { // so the draft no longer claims to be live
+        local.publishedSnapshot = null;
+        drafts.save(local);
+        if (local.level.id === level().id) record.publishedSnapshot = null;
+      }
     }
     renderManager();
     refresh();
+    announceRelease(result.release, "Removing it");
   } catch (err) {
     toast(`Couldn't unpublish: ${err.message}`, "error");
   }
 }
 
 $("open-manager").addEventListener("click", () => {
+  pendingOrder = null;
+  refreshReleaseState();
   saveNow();
   renderManager();
   selectTab("drafts");
@@ -749,8 +906,10 @@ const startingRecord = drafts.get(drafts.currentId()) ?? drafts.list()[0];
 if (startingRecord) openRecord(startingRecord);
 else newDraft();
 
-Promise.all([api.detectPublishServer(), api.fetchPublished()]).then(([server, entries]) => {
-  canPublish = server;
-  published = entries;
+(async () => {
+  publishInfo = await api.getPublishInfo();
+  canPublish = publishInfo !== null;
+  published = await api.fetchPublished(canPublish);
   refresh();
-});
+  refreshReleaseState();
+})();
