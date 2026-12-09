@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createBlankLevel, createObject } from "../level-schema.js";
-import { TEST_LEVEL_STORAGE_KEY, buildLevel, loadPublishedLevels, loadTestLevel, messageAt, revealFakeCarrot, stepPatrol } from "../level-loader.js";
+import { LOCAL_LEVELS_URL, REMOTE_LEVELS_URL, TEST_LEVEL_STORAGE_KEY, buildLevel, levelSources, loadLevels, loadPublishedLevels, loadTestLevel, messageAt, revealFakeCarrot, stepPatrol } from "../level-loader.js";
 
 const json = (body, ok = true) => ({ ok, json: async () => body });
 
@@ -29,6 +29,70 @@ test("loadPublishedLevels returns [] when there is no manifest or the network fa
   } finally {
     console.warn = warn;
   }
+});
+
+test("levelSources reads local files in development and remote-then-local when deployed", () => {
+  const cases = [
+    { hostname: "localhost", want: [LOCAL_LEVELS_URL] },
+    { hostname: "127.0.0.1", want: [LOCAL_LEVELS_URL] },
+    { hostname: "", want: [LOCAL_LEVELS_URL] },
+    { hostname: "frannieello.github.io", want: [REMOTE_LEVELS_URL, LOCAL_LEVELS_URL] },
+  ];
+  for (const { hostname, want } of cases) {
+    assert.deepEqual(levelSources(hostname), want, hostname || "(empty hostname)");
+  }
+  assert.match(REMOTE_LEVELS_URL, /^https:\/\/raw\.githubusercontent\.com\/FrannieEllo\/carrot-hero\/main\/levels\/$/);
+});
+
+// A fake host: each base URL serves its own set of levels (or nothing).
+function fakeLevelHost(byBase) {
+  const requested = [];
+  const fetchFn = async (url) => {
+    requested.push(url);
+    for (const [base, levels] of Object.entries(byBase)) {
+      if (!url.startsWith(base)) continue;
+      const rest = url.slice(base.length);
+      if (rest === "manifest.json") return json({ levels: levels.map((l) => ({ id: l.id, file: `${l.id}.json` })) });
+      const level = levels.find((l) => `${l.id}.json` === rest);
+      if (level) return json(level);
+    }
+    return json({}, false);
+  };
+  return { fetchFn, requested };
+}
+
+test("loadLevels prefers the remote levels so a merged level shows up without a deploy", async () => {
+  const bundled = [createBlankLevel("Old", "old-aaaa")];
+  const remote = [createBlankLevel("Old", "old-aaaa"), createBlankLevel("New", "new-aaaa")];
+  const { fetchFn } = fakeLevelHost({ [REMOTE_LEVELS_URL]: remote, [LOCAL_LEVELS_URL]: bundled });
+  const levels = await loadLevels([REMOTE_LEVELS_URL, LOCAL_LEVELS_URL], fetchFn);
+  assert.deepEqual(levels.map((l) => l.id), ["old-aaaa", "new-aaaa"]);
+});
+
+test("loadLevels falls back to the bundled levels when the remote is unreachable or has none", async () => {
+  const bundled = [createBlankLevel("Old", "old-aaaa")];
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const unreachable = fakeLevelHost({ [LOCAL_LEVELS_URL]: bundled }); // remote answers 404
+    assert.deepEqual((await loadLevels([REMOTE_LEVELS_URL, LOCAL_LEVELS_URL], unreachable.fetchFn)).map((l) => l.id), ["old-aaaa"]);
+
+    const offline = async (url) => (url.startsWith(REMOTE_LEVELS_URL) ? Promise.reject(new Error("offline")) : fakeLevelHost({ [LOCAL_LEVELS_URL]: bundled }).fetchFn(url));
+    assert.deepEqual((await loadLevels([REMOTE_LEVELS_URL, LOCAL_LEVELS_URL], offline)).map((l) => l.id), ["old-aaaa"]);
+
+    // Remote levels this game version can't read (e.g. a newer schema) shouldn't leave the player with no game.
+    const unreadable = fakeLevelHost({ [REMOTE_LEVELS_URL]: [{ id: "future-aaaa", version: 99 }], [LOCAL_LEVELS_URL]: bundled });
+    assert.deepEqual((await loadLevels([REMOTE_LEVELS_URL, LOCAL_LEVELS_URL], unreadable.fetchFn)).map((l) => l.id), ["old-aaaa"]);
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test("loadLevels never contacts the remote when only local sources are given", async () => {
+  const { fetchFn, requested } = fakeLevelHost({ [LOCAL_LEVELS_URL]: [createBlankLevel("Mine", "mine-aaaa")] });
+  const levels = await loadLevels(levelSources("localhost"), fetchFn);
+  assert.deepEqual(levels.map((l) => l.id), ["mine-aaaa"]);
+  assert.ok(requested.every((url) => url.startsWith(LOCAL_LEVELS_URL)), requested.join(", "));
 });
 
 test("loadTestLevel only activates with ?test and a valid stored level", () => {

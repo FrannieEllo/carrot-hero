@@ -4,6 +4,28 @@ import { FACING_DEGREES, OBJECT_TYPES, upgradeLevel, validateLevel } from "./lev
 
 export const TEST_LEVEL_STORAGE_KEY = "carrot-hero:test-level";
 
+// Levels are data, so the deployed site reads them straight from `main` instead of the
+// copy baked into the last deploy: merging a new level to main makes it playable without
+// redeploying. (raw.githubusercontent.com sends CORS headers and caches for ~5 minutes.)
+export const REMOTE_LEVELS_URL = "https://raw.githubusercontent.com/FrannieEllo/carrot-hero/main/levels/";
+export const LOCAL_LEVELS_URL = "./levels/";
+
+// Where to look for levels, best first. Local development reads ./levels directly so a level
+// published from the editor shows up immediately and the game works offline. Deployed, the
+// remote copy wins and the bundled one is the fallback.
+export function levelSources(hostname = globalThis.location?.hostname ?? "") {
+  const isLocal = hostname === "" || hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
+  return isLocal ? [LOCAL_LEVELS_URL] : [REMOTE_LEVELS_URL, LOCAL_LEVELS_URL];
+}
+
+export async function loadLevels(sources = levelSources(), fetchFn = fetch) {
+  for (const baseUrl of sources) {
+    const levels = await loadPublishedLevels(baseUrl, fetchFn);
+    if (levels.length > 0) return levels;
+  }
+  return [];
+}
+
 export async function loadPublishedLevels(baseUrl = "./levels/", fetchFn = fetch) {
   try {
     const res = await fetchFn(`${baseUrl}manifest.json`, { cache: "no-cache" });
