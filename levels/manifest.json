@@ -1,0 +1,20 @@
+{
+  "levels": [
+    {
+      "id": "level-1",
+      "name": "Level 1",
+      "author": "Carrot Hero",
+      "file": "level-1.json",
+      "publishedAt": "2026-12-09T00:00:00.000Z",
+      "updatedAt": "2026-12-09T00:00:00.000Z"
+    },
+    {
+      "id": "level-2",
+      "name": "Level 2",
+      "author": "Carrot Hero",
+      "file": "level-2.json",
+      "publishedAt": "2026-12-09T00:00:00.000Z",
+      "updatedAt": "2026-12-09T00:00:00.000Z"
+    }
+  ]
+}

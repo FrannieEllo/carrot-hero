@@ -1,0 +1,250 @@
+{
+  "version": 1,
+  "id": "level-1",
+  "name": "Level 1",
+  "author": "Carrot Hero",
+  "messages": [
+    {
+      "from": -800,
+      "to": -375,
+      "text": "Welcome to Carrot Hero! Use your Right and Left arrow keys to move."
+    },
+    {
+      "from": -400,
+      "to": 540,
+      "text": "Use your Up arrow key or spacebar to jump!"
+    },
+    {
+      "from": 600,
+      "to": 1250,
+      "text": "Avoid the stink bugs...No jumping on them either!"
+    },
+    {
+      "from": 1400,
+      "to": 2000,
+      "text": "and watch out for surprises ;)"
+    }
+  ],
+  "world": {
+    "left": -790,
+    "right": 3800,
+    "ceiling": 0,
+    "manual": true
+  },
+  "objects": [
+    {
+      "type": "start",
+      "x": -750,
+      "y": 450
+    },
+    {
+      "type": "ground",
+      "x": 0,
+      "y": 500,
+      "w": 1550
+    },
+    {
+      "type": "ground",
+      "x": 1250,
+      "y": 500,
+      "w": 700
+    },
+    {
+      "type": "ground",
+      "x": 3500,
+      "y": 500,
+      "w": 2000
+    },
+    {
+      "type": "bug",
+      "x": 928,
+      "y": 450,
+      "patrol": 272
+    },
+    {
+      "type": "carrot",
+      "x": 250,
+      "y": 125
+    },
+    {
+      "type": "carrot",
+      "x": 900,
+      "y": 425
+    },
+    {
+      "type": "carrot",
+      "x": 1850,
+      "y": 400
+    },
+    {
+      "type": "carrot",
+      "x": 2750,
+      "y": 400
+    },
+    {
+      "type": "carrot",
+      "x": 2975,
+      "y": 50
+    },
+    {
+      "type": "falling",
+      "x": 1660,
+      "y": 350
+    },
+    {
+      "type": "falling",
+      "x": 1775,
+      "y": 350
+    },
+    {
+      "type": "falling",
+      "x": 1890,
+      "y": 350
+    },
+    {
+      "type": "falling",
+      "x": 2005,
+      "y": 350
+    },
+    {
+      "type": "platform",
+      "x": 238,
+      "y": 258
+    },
+    {
+      "type": "platform",
+      "x": 952,
+      "y": 287
+    },
+    {
+      "type": "platform",
+      "x": 2975,
+      "y": 287
+    },
+    {
+      "type": "platform",
+      "x": 119,
+      "y": 316
+    },
+    {
+      "type": "platform",
+      "x": 357,
+      "y": 316
+    },
+    {
+      "type": "platform",
+      "x": 2737,
+      "y": 316
+    },
+    {
+      "type": "platform",
+      "x": 2737,
+      "y": 345
+    },
+    {
+      "type": "platform",
+      "x": 1547,
+      "y": 374
+    },
+    {
+      "type": "platform",
+      "x": 2142,
+      "y": 374
+    },
+    {
+      "type": "platform",
+      "x": 714,
+      "y": 403
+    },
+    {
+      "type": "platform",
+      "x": 1428,
+      "y": 403
+    },
+    {
+      "type": "platform",
+      "x": 1547,
+      "y": 403
+    },
+    {
+      "type": "platform",
+      "x": 2142,
+      "y": 403
+    },
+    {
+      "type": "platform",
+      "x": 2499,
+      "y": 403
+    },
+    {
+      "type": "platform",
+      "x": 2618,
+      "y": 403
+    },
+    {
+      "type": "platform",
+      "x": 714,
+      "y": 432
+    },
+    {
+      "type": "platform",
+      "x": 1309,
+      "y": 432
+    },
+    {
+      "type": "platform",
+      "x": 1428,
+      "y": 432
+    },
+    {
+      "type": "platform",
+      "x": 1547,
+      "y": 432
+    },
+    {
+      "type": "platform",
+      "x": 2142,
+      "y": 432
+    },
+    {
+      "type": "platform",
+      "x": 2261,
+      "y": 432
+    },
+    {
+      "type": "platform",
+      "x": 714,
+      "y": 461
+    },
+    {
+      "type": "platform",
+      "x": 1309,
+      "y": 461
+    },
+    {
+      "type": "platform",
+      "x": 1428,
+      "y": 461
+    },
+    {
+      "type": "platform",
+      "x": 1547,
+      "y": 461
+    },
+    {
+      "type": "platform",
+      "x": 2142,
+      "y": 461
+    },
+    {
+      "type": "platform",
+      "x": 2261,
+      "y": 461
+    },
+    {
+      "type": "exit",
+      "x": 3300,
+      "y": 275
+    }
+  ]
+}
