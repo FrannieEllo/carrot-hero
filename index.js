@@ -14,6 +14,17 @@ var scrollSpeed = 0.25;
 var score = 0;
 var lives = 3;
 var level = 0;
+// Screen size. The ground's bottom edge stays pinned to the bottom of the screen,
+// so extra height adds headroom above the player rather than empty space below.
+const GAME_WIDTH = 800;
+const GAME_HEIGHT = 600;
+const GROUND_BOTTOM_Y = 525;
+const CAMERA_REST_Y = GROUND_BOTTOM_Y - GAME_HEIGHT / 2;
+const CAMERA_FOLLOW_BELOW_Y = GROUND_BOTTOM_Y - GAME_HEIGHT + 5; // player nears the top edge
+const BUG_SPEED = 1; // px/frame, same pace bugs.move() gave the old patrol
+const FALL_DELAY_FRAMES = 30; // ~0.5s at 60fps between landing and the platform dropping
+// Menu art was laid out for a 500px-tall screen; this re-centers it.
+const MENU_OFFSET_Y = (GAME_HEIGHT - 500) / 2;
 let total = "Carrots: " + score;
 let hp = "Lives: " + lives; 
 
@@ -35,7 +46,7 @@ window.setup = () => {
 
 
   // background & environment main
-  createCanvas(800, 500);
+  createCanvas(GAME_WIDTH, GAME_HEIGHT);
   world.gravity.y = 90;
   score = 0;
   x2 = width;
@@ -169,25 +180,25 @@ window.draw = () => {
   if (level == 0) { // game menu
     player.x = 0;
     player.y = 0;
-    player.visible = true;
+    player.visible = false; // otherwise the sprite draws on top of the play button
     // menu
-    image(logoImg, 220, 25, logoImg.width, logoImg.height);
-    image(barnimg, 245, 150, barnimg.width / 2, barnimg.height / 2);
-    image(buttonImg, 265, 390, buttonImg.width, buttonImg.height);
+    image(logoImg, 220, 25 + MENU_OFFSET_Y, logoImg.width, logoImg.height);
+    image(barnimg, 245, 150 + MENU_OFFSET_Y, barnimg.width / 2, barnimg.height / 2);
+    image(buttonImg, 265, 390 + MENU_OFFSET_Y, buttonImg.width, buttonImg.height);
 
   } else if (level == -1) { // game over menu
     player.x = 0;
     player.y = 0;
     player.visible = false;
-    image(gameoverImg, 60, 150, gameoverImg.width, gameoverImg.height);
-    image(menubuttonImg, 265, 325, menubuttonImg.width, menubuttonImg.height);
+    image(gameoverImg, 60, 150 + MENU_OFFSET_Y, gameoverImg.width, gameoverImg.height);
+    image(menubuttonImg, 265, 325 + MENU_OFFSET_Y, menubuttonImg.width, menubuttonImg.height);
   } else if (level == -2) { // game complete -> you win!
     player.x = 0;
     player.y = 0;
     player.visible = false;
     player.ani = playerSuccess;
-    image(gameCompleteimg, 125, 130, gameCompleteimg.width / 1.25, gameCompleteimg.height / 1.25);
-    image(playAgainImg, 265, 325, menubuttonImg.width, menubuttonImg.height);
+    image(gameCompleteimg, 125, 130 + MENU_OFFSET_Y, gameCompleteimg.width / 1.25, gameCompleteimg.height / 1.25);
+    image(playAgainImg, 265, 325 + MENU_OFFSET_Y, menubuttonImg.width, menubuttonImg.height);
 
     
   }
@@ -254,20 +265,25 @@ window.draw = () => {
   // allSprites.debug = mouse.pressing();
   
   carrots.ani = carrotsDefault;
-  if (player.overlapped(carrots)) {
-    score+=1;
-    console.log("You collected a carrot!");
-    console.log(score);
-  } 
 
   bugs.ani = bugsDefault;
 
+  // bounded patrol for bugs that define one (see level 1); the rest use bugSequence()
+  for (const bug of bugs) {
+    if (!bug.patrol) continue;
+    const p = bug.patrol;
+    if (bug.x >= p.maxX) p.dir = -1;
+    else if (bug.x <= p.minX) p.dir = 1;
+    bug.vel.x = p.dir * BUG_SPEED;
+    bug.mirror.x = p.dir === 1; // matches bugSequence(): mirrored while heading right
+  }
+
   camera.x = player.x;
  //camera.y = player.y - 150;
-  if (player.y < 30) {
+  if (player.y < CAMERA_FOLLOW_BELOW_Y) {
     camera.y = player.y - 50;
   } else {
-    camera.y = 275;
+    camera.y = CAMERA_REST_Y;
   }
   // player x movement
   if (kb.pressing("right")) {
@@ -283,23 +299,20 @@ window.draw = () => {
   }
 
   // player y movement
-  if (kb.presses("up") || kb.presses("space")) {
+  if ((kb.presses("up") || kb.presses("space")) && isGrounded()) {
     player.vel.y = -27;
     player.ani = playerJump;
   } else if (kb.pressing("down")) {
     player.vel.y = 50;
   }
 
-  // lvl 1 falling platform
-  if (level == 1) {
-    for (let i = 0; i < 4; i++) {
-      if (player.collides(falling[i])) {
-        falling[i].collider = "dynamic";
-      }
+  // falling platforms: landing starts a short countdown, then the platform drops
+  for (const plat of falling) {
+    if (plat.fallAt === undefined && player.collides(plat)) {
+      plat.fallAt = frameCount + FALL_DELAY_FRAMES;
     }
-  } else if ( level == 2) {
-    if (player.collides(falling)) {
-      falling.collider = "dynamic";
+    if (plat.fallAt !== undefined && frameCount >= plat.fallAt) {
+      plat.collider = "dynamic";
     }
   }
 
@@ -308,7 +321,6 @@ window.draw = () => {
     let msg = "Woohoo! You made it to the end with " + score + " carrots!!";
     text(msg, width / 2, 90);
     textAlign(CENTER);
-    console.log("That's the end! Thanks for playing.");
     player.ani = playerSuccess;
   } else if (player.collides(g5)) {
     lives -= 1;
@@ -334,7 +346,7 @@ window.draw = () => {
 window.mouseClicked = () => {
   if (level == 0) {
     if (mouseX > 265 && mouseX < 493) { // menu to level 1
-      if (mouseY > 390 && mouseY < 470) {
+      if (mouseY > 390 + MENU_OFFSET_Y && mouseY < 470 + MENU_OFFSET_Y) {
         level = 1;
         levels();
         console.log("You are now on the level " + level);
@@ -342,7 +354,7 @@ window.mouseClicked = () => {
     }
   } else if (level == -1 || level == -2) {
       if (mouseX > 265 && mouseX < 493) { // back to menu from game over or game complete
-        if (mouseY > 325 && mouseY < 400) {
+        if (mouseY > 325 + MENU_OFFSET_Y && mouseY < 400 + MENU_OFFSET_Y) {
           level = 0;
           console.log("You are now on game menu.");
           console.log(level);
@@ -354,6 +366,7 @@ window.mouseClicked = () => {
 function levels() {
   player.x = -750;
   player.y = 450;
+  player.visible = true; // hidden on the menu and end screens
 
   // level selector
   if (level == 1) { // begin level 1
@@ -382,7 +395,12 @@ function levels() {
     let bug1 = new bugs.Sprite();
     bug1.x = 1000;
     bug1.y = 450;
-    bugSequence();
+    // Patrols its own platform: turns around at g2's left edge instead of walking off into the gap.
+    bug1.patrol = {
+      minX: g2.x - g2.w / 2 + bug1.w / 2,
+      maxX: 1200,
+      dir: 1
+    };
 
     // lvl 1 carrots
     let carrot1 = new carrots.Sprite();
@@ -462,12 +480,11 @@ function levels() {
     let bug1 = new bugs.Sprite();
     bug1.x = 1250;
     bug1.y = 450;
-    bugSequence();
 
-    
     let bug2 = new bugs.Sprite();
     bug2.x = 1750;
     bug2.y = 450;
+    bugSequence(); // after both bugs exist, since group.move() only moves existing sprites
 
     // lvl 2 carrots
     let carrot1 = new carrots.Sprite();
@@ -542,16 +559,31 @@ function levels() {
     player.overlaps(exit2);
     // end level 2
   } else if (level == 3) {
+      clearPrevLevel(); // otherwise level 2's sprites linger behind the win screen
       level = -2;
   }
 }
 
+// Incremented whenever a patrol loop should stop (new loop started or level cleared).
+let bugRun = 0;
+
 async function bugSequence() {
-  bugs.mirror.x = true;
-	await bugs.move(200);
-  bugs.mirror.x = false;
-	await bugs.move(-200);
-	bugSequence();
+  const run = ++bugRun;
+  // Stop when the bugs are gone: bugs.move() on an empty group resolves instantly,
+  // so looping on it would starve the event loop and freeze the page.
+  while (run === bugRun && bugs.length > 0) {
+    bugs.mirror.x = true;
+    await bugs.move(200);
+    if (run !== bugRun) return;
+    bugs.mirror.x = false;
+    await bugs.move(-200);
+  }
+}
+
+// True when the player is standing on something, so jumps can't be chained mid-air.
+function isGrounded() {
+  return player.colliding(ground) || player.colliding(platform) ||
+    player.colliding(falling) || player.colliding(g5);
 }
 
 function resetPlayer() {
@@ -562,8 +594,10 @@ function resetPlayer() {
   
 }
 
-function collect(player, carrots) {
-  carrots.remove();
+// Scoring lives here (not in draw) so each carrot counts exactly once.
+function collect(player, carrot) {
+  score += 1;
+  carrot.remove();
 }
 
 function gameOver() {
@@ -576,12 +610,14 @@ function gameOver() {
 }
 
 function clearPrevLevel() { // removes all previous sprites and tiles to reset for new level
-  platform.remove();        // without this function, previous tiles/sprites will overlap other levels
-  bugs.remove();
-  walls.remove();
-  spikes.remove();
-  carrots.remove();
-  falling.remove();
-  ground.remove();
-  exit.remove();
+  bugRun++;                 // stop any running bug patrol loop
+  // removeAll() empties the group; remove() deletes the group itself in p5play 3.35+
+  platform.removeAll();     // without this function, previous tiles/sprites will overlap other levels
+  bugs.removeAll();
+  walls.removeAll();
+  spikes.removeAll();
+  carrots.removeAll();
+  falling.removeAll();
+  ground.removeAll();
+  exit.removeAll();
 }
