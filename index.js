@@ -171,7 +171,7 @@ window.draw = () => {
   if (level == 0) { // game menu
     player.x = 0;
     player.y = 0;
-    player.visible = true;
+    player.visible = false; // otherwise the sprite draws on top of the play button
     // menu
     image(logoImg, 220, 25, logoImg.width, logoImg.height);
     image(barnimg, 245, 150, barnimg.width / 2, barnimg.height / 2)
@@ -256,11 +256,6 @@ window.draw = () => {
   // allSprites.debug = mouse.pressing();
   
   carrots.ani = carrotsDefault;
-  if (player.overlapped(carrots)) {
-    score+=1;
-    console.log("You collected a carrot!");
-    console.log(score);
-  } 
 
   bugs.ani = bugsDefault;
 
@@ -285,7 +280,7 @@ window.draw = () => {
   }
 
   // player y movement
-  if (kb.presses("up") || kb.presses("space")) {
+  if ((kb.presses("up") || kb.presses("space")) && isGrounded()) {
     player.vel.y = -27;
     player.ani = playerJump;
   } else if (kb.pressing("down")) {
@@ -310,7 +305,6 @@ window.draw = () => {
     let msg = "Woohoo! You made it to the end with " + score + " carrots!!"
     text(msg, width / 2, 90);
     textAlign(CENTER);
-    console.log("That's the end! Thanks for playing.")
     player.ani = playerSuccess;
   } else if (player.collides(g5)) {
     lives -= 1;
@@ -356,6 +350,7 @@ window.mouseClicked = () => {
 function levels() {
   player.x = -750;
   player.y = 450;
+  player.visible = true; // hidden on the menu and end screens
 
   // level selector
   if (level == 1) { // begin level 1
@@ -464,12 +459,11 @@ function levels() {
     let bug1 = new bugs.Sprite();
     bug1.x = 1250;
     bug1.y = 450;
-    bugSequence();
 
-    
     let bug2 = new bugs.Sprite();
     bug2.x = 1750;
     bug2.y = 450;
+    bugSequence(); // after both bugs exist, since group.move() only moves existing sprites
 
     // lvl 2 carrots
     let carrot1 = new carrots.Sprite();
@@ -544,16 +538,31 @@ function levels() {
     player.overlaps(exit2);
     // end level 2
   } else if (level == 3) {
+      clearPrevLevel(); // otherwise level 2's sprites linger behind the win screen
       level = -2;
   }
 }
 
+// Incremented whenever a patrol loop should stop (new loop started or level cleared).
+let bugRun = 0;
+
 async function bugSequence() {
-  bugs.mirror.x = true;
-	await bugs.move(200);
-  bugs.mirror.x = false;
-	await bugs.move(-200);
-	bugSequence();
+  const run = ++bugRun;
+  // Stop when the bugs are gone: bugs.move() on an empty group resolves instantly,
+  // so looping on it would starve the event loop and freeze the page.
+  while (run === bugRun && bugs.length > 0) {
+    bugs.mirror.x = true;
+    await bugs.move(200);
+    if (run !== bugRun) return;
+    bugs.mirror.x = false;
+    await bugs.move(-200);
+  }
+}
+
+// True when the player is standing on something, so jumps can't be chained mid-air.
+function isGrounded() {
+  return player.colliding(ground) || player.colliding(platform) ||
+    player.colliding(falling) || player.colliding(g5);
 }
 
 function resetPlayer() {
@@ -564,8 +573,10 @@ function resetPlayer() {
   
 }
 
-function collect(player, carrots) {
-  carrots.remove();
+// Scoring lives here (not in draw) so each carrot counts exactly once.
+function collect(player, carrot) {
+  score += 1;
+  carrot.remove();
 }
 
 function gameOver() {
@@ -578,12 +589,14 @@ function gameOver() {
 }
 
 function clearPrevLevel() { // removes all previous sprites and tiles to reset for new level
-  platform.remove();        // without this function, previous tiles/sprites will overlap other levels
-  bugs.remove();
-  walls.remove();
-  spikes.remove();
-  carrots.remove();
-  falling.remove();
-  ground.remove();
-  exit.remove();
+  bugRun++;                 // stop any running bug patrol loop
+  // removeAll() empties the group; remove() deletes the group itself in p5play 3.35+
+  platform.removeAll();     // without this function, previous tiles/sprites will overlap other levels
+  bugs.removeAll();
+  walls.removeAll();
+  spikes.removeAll();
+  carrots.removeAll();
+  falling.removeAll();
+  ground.removeAll();
+  exit.removeAll();
 }
