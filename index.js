@@ -1,5 +1,6 @@
 import { buildLevel, loadLevels, loadTestLevel, messageAt, stepPatrol } from "./level-loader.js";
 import { pickPlayerAnimation } from "./player-animation.js";
+import { initArcade } from "./arcade.js";
 
 console.log("Game start!")
 
@@ -37,8 +38,10 @@ let groundTile;              // Ground.png, tiled to build ground pieces of any 
 let testLevel = null;        // set when the editor opens the game with ?test=1
 let testResultSent = false;
 let levelStart = { x: -750, y: 450 };
+// Frames the game in an arcade cabinet (does nothing in the editor's ?test=1 preview).
+initArcade();
 let total = "Carrots: " + score;
-let hp = "Lives: " + lives; 
+let hp = "Lives: " + lives;
 
 // game setup
 window.setup = () => {
@@ -58,7 +61,8 @@ window.setup = () => {
 
 
   // background & environment main
-  createCanvas(GAME_WIDTH, GAME_HEIGHT);
+  const gameCanvas = createCanvas(GAME_WIDTH, GAME_HEIGHT);
+  if (document.getElementById("screen")) gameCanvas.parent("screen"); // inside the cabinet
   world.gravity.y = 90;
   score = 0;
   x2 = width;
