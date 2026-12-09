@@ -255,7 +255,13 @@ export function sanitizeLevel(level) {
       if (o?.type === "bug" || o?.type === "fakecarrot") out.patrol = o.patrol;
       if (o?.type === "fakecarrot") out.radius = o.radius;
       if (o?.type === "ground") out.w = o.w;
-      if (o?.type === "spikes") out.facing = o.facing;
+      if (o?.type === "spikes") {
+        out.facing = o.facing;
+        // The deployed game reads levels straight from main, and code from before `facing`
+        // rejects spikes without a boolean `flip`. Keep it (derived) so such a level still
+        // loads there; only left/right can be expressed. Safe to drop once nothing old is deployed.
+        out.flip = o.facing === "right";
+      }
       return out;
     }),
   };

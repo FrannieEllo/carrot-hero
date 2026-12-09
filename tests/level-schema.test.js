@@ -170,3 +170,13 @@ test("false carrots validate, sanitize and are not counted as carrots", () => {
   assert.match(result.warnings.join(" "), /No carrots/); // a false carrot isn't a real one
   assert.deepEqual(sanitizeLevel(level).objects.at(-1), { type: "fakecarrot", x: 100, y: 400, patrol: 80, radius: 200 });
 });
+
+test("published spikes keep a derived flip so levels still load in older deployed code", () => {
+  const level = createBlankLevel("Compat", "compat-aaaa");
+  for (const facing of ["left", "right", "up", "down"]) level.objects.push({ ...createObject("spikes", 0, 0), facing });
+  const spikes = sanitizeLevel(level).objects.filter((o) => o.type === "spikes");
+  assert.deepEqual(spikes.map((o) => [o.facing, o.flip]), [["left", false], ["right", true], ["up", false], ["down", false]]);
+  // and the file is still valid for the new code, which ignores flip
+  level.objects = level.objects.map((o) => o);
+  assert.equal(validateLevel(sanitizeLevel(level)).ok, true);
+});
