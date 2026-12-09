@@ -10,10 +10,11 @@ const clamp = (n) => Math.max(-LIMITS.coordinate, Math.min(LIMITS.coordinate, n)
 
 // Where a piece of `type` dragged to (x, y) should land. `ignore` is the object
 // being moved, so it doesn't snap to itself.
-export function snapPosition(type, x, y, objects, { grid = true, ignore = null, width } = {}) {
+export function snapPosition(type, x, y, objects, { grid = true, ignore = null, width, facing } = {}) {
   let nx = grid ? Math.round(x / GRID) * GRID : Math.round(x);
   let ny = grid ? Math.round(y / GRID) * GRID : Math.round(y);
-  const { w, h } = type === "ground" ? { w: width ?? OBJECT_TYPES.ground.props.w, h: OBJECT_TYPES.ground.box.h } : OBJECT_TYPES[type].box;
+  const defaults = OBJECT_TYPES[type].props ?? {};
+  const { w, h } = boxOf({ type, w: width ?? defaults.w, facing: facing ?? defaults.facing });
   const others = objects.filter((o) => o !== ignore);
 
   if (type === "ground") {
@@ -45,4 +46,22 @@ export function snapPosition(type, x, y, objects, { grid = true, ignore = null, 
   }
 
   return { x: clamp(nx), y: clamp(ny) };
+}
+
+// Where a ground piece's dragged edge should land: on the grid, or flush with the end
+// of another ground piece when close.
+export function snapEdgeX(x, objects, { grid = true, ignore = null } = {}) {
+  for (const g of objects) {
+    if (g === ignore || g.type !== "ground") continue;
+    for (const edge of [g.x - g.w / 2, g.x + g.w / 2]) if (Math.abs(edge - x) <= EDGE_SNAP) return edge;
+  }
+  return clamp(grid ? Math.round(x / GRID) * GRID : Math.round(x));
+}
+
+// Resizes a ground piece by dragging one edge to `edgeX`; the opposite edge stays put.
+export function resizeGround(ground, side, edgeX) {
+  const min = LIMITS.minGroundWidth;
+  const fixed = side === "right" ? ground.x - ground.w / 2 : ground.x + ground.w / 2;
+  const w = Math.max(min, Math.round(side === "right" ? edgeX - fixed : fixed - edgeX));
+  return { w, x: side === "right" ? fixed + w / 2 : fixed - w / 2 };
 }

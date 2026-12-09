@@ -36,9 +36,9 @@ const OBJECT_TYPES = {
   },
   spikes: {
     label: "Spikes",
-    box: { w: 26, h: 104 },
+    box: { w: 26, h: 104 }, // as drawn: tips pointing left. Up/down swap width and height.
     image: { src: "assets/spikes.png", w: 26, h: 104 },
-    props: { flip: false },
+    props: { facing: "up" },
   },
   bug: {
     label: "Stink bug",
@@ -51,13 +51,28 @@ const OBJECT_TYPES = {
     box: { w: 50, h: 50 },
     image: { src: "assets/carrot-1.png", w: 56, h: 56 },
   },
+  // Looks like a carrot (with a faint sheen) until the farmer gets within `radius`,
+  // then turns into a stink bug that patrols `patrol` pixels to its right and back.
+  fakecarrot: {
+    label: "False carrot",
+    box: { w: 50, h: 50 },
+    image: { src: "assets/carrot-1.png", w: 56, h: 56 },
+    props: { radius: 150, patrol: 150 },
+  },
 };
+
+// Which way the spikes' tips point. The sprite is drawn pointing left, so each
+// direction is that many degrees clockwise from it.
+const FACINGS = ["up", "right", "down", "left"];
+const FACING_DEGREES = { left: 0, up: 90, right: 180, down: 270 };
 
 const LIMITS = {
   maxObjects: 800,
   coordinate: 20000,
   maxPatrol: 2000,
   minGroundWidth: 100,
+  minTriggerRadius: 40,
+  maxTriggerRadius: 600,
   maxMessages: 12,
   maxMessageLength: 120,
   maxCarrotsInHud: 5, // the game HUD only has five carrot slots
@@ -129,10 +144,13 @@ function validateLevel(level) {
     if (obj.type === "ground" && !(Number.isInteger(obj.w) && obj.w >= LIMITS.minGroundWidth && obj.w <= LIMITS.coordinate)) {
       fail(`Ground width must be a whole number from ${LIMITS.minGroundWidth} to ${LIMITS.coordinate}.`);
     }
-    if (obj.type === "bug" && !(Number.isInteger(obj.patrol) && obj.patrol >= 0 && obj.patrol <= LIMITS.maxPatrol)) {
-      fail(`Stink bug patrol must be a whole number from 0 to ${LIMITS.maxPatrol}.`);
+    if ((obj.type === "bug" || obj.type === "fakecarrot") && !(Number.isInteger(obj.patrol) && obj.patrol >= 0 && obj.patrol <= LIMITS.maxPatrol)) {
+      fail(`${def.label} patrol must be a whole number from 0 to ${LIMITS.maxPatrol}.`);
     }
-    if (obj.type === "spikes" && typeof obj.flip !== "boolean") fail("Spikes need a flip setting.");
+    if (obj.type === "fakecarrot" && !(Number.isInteger(obj.radius) && obj.radius >= LIMITS.minTriggerRadius && obj.radius <= LIMITS.maxTriggerRadius)) {
+      fail(`False carrot trigger distance must be a whole number from ${LIMITS.minTriggerRadius} to ${LIMITS.maxTriggerRadius}.`);
+    }
+    if (obj.type === "spikes" && !FACINGS.includes(obj.facing)) fail("Spikes need a direction: up, right, down or left.");
   });
 
   if (counts.start !== 1) fail("Place exactly one player start.");
@@ -150,6 +168,19 @@ function validateLevel(level) {
   }
 
   return { ok: errors.length === 0, errors, warnings };
+}
+
+// Fills in fields that older drafts were saved without.
+function upgradeLevel(level) {
+  level.messages ??= [];
+  for (const obj of level.objects ?? []) {
+    if (obj.type === "ground") obj.w ??= OBJECT_TYPES.ground.props.w;
+    if (obj.type === "spikes" && "flip" in obj) { // the first editor version only mirrored left-pointing spikes
+      obj.facing ??= obj.flip ? "right" : "left";
+      delete obj.flip;
+    }
+  }
+  return level;
 }
 
 // Game-side support for editor-made levels: fetch published levels and turn level
@@ -187,7 +218,7 @@ async function loadPublishedLevels(baseUrl = "./levels/", fetchFn = fetch) {
       entries.map(async (entry) => {
         try {
           const levelRes = await fetchFn(`${baseUrl}${entry.file}`, { cache: "no-cache" });
-          const level = await levelRes.json();
+          const level = upgradeLevel(await levelRes.json());
           const { ok, errors } = validateLevel(level);
           if (!ok) throw new Error(errors.join(" "));
           return level;
@@ -209,7 +240,7 @@ async function loadPublishedLevels(baseUrl = "./levels/", fetchFn = fetch) {
 function loadTestLevel(storage = globalThis.localStorage, search = globalThis.location?.search ?? "") {
   if (!new URLSearchParams(search).has("test")) return null;
   try {
-    const level = JSON.parse(storage.getItem(TEST_LEVEL_STORAGE_KEY));
+    const level = upgradeLevel(JSON.parse(storage.getItem(TEST_LEVEL_STORAGE_KEY)));
     return validateLevel(level).ok ? level : null;
   } catch {
     return null;
@@ -232,7 +263,17 @@ function messageAt(level, x) {
   return level.messages?.find((m) => x > m.from && x < m.to)?.text ?? "";
 }
 
-// groups: { walls, ground, platform, falling, spikes, bugs, carrots, exit }
+// A false carrot has been tripped: swap it for a stink bug in the same spot, which
+// patrols like any other bug. Returns the new bug.
+function revealFakeCarrot(fake, bugsGroup) {
+  const { x, y, disguise } = fake;
+  fake.remove();
+  const bug = new bugsGroup.Sprite(x, y);
+  if (disguise.patrol > 0) bug.patrol = { minX: x, maxX: x + disguise.patrol, dir: 1 };
+  return bug;
+}
+
+// groups: { walls, ground, platform, falling, spikes, bugs, carrots, fakeCarrots, exit }
 // groundImage(width) supplies the sprite image for a ground piece of that width.
 // Returns the player's start position and the exit sprite.
 function buildLevel(level, groups, { groundImage = () => "./assets/Ground.png" } = {}) {
@@ -265,7 +306,7 @@ function buildLevel(level, groups, { groundImage = () => "./assets/Ground.png" }
         break;
       case "spikes": {
         const sprite = new groups.spikes.Sprite(obj.x, obj.y);
-        if (obj.flip) sprite.mirror.x = true;
+        sprite.rotation = FACING_DEGREES[obj.facing]; // the collider turns with the art
         break;
       }
       case "bug": {
@@ -276,12 +317,55 @@ function buildLevel(level, groups, { groundImage = () => "./assets/Ground.png" }
       case "carrot":
         new groups.carrots.Sprite(obj.x, obj.y);
         break;
+      case "fakecarrot": {
+        const fake = new groups.fakeCarrots.Sprite(obj.x, obj.y);
+        fake.disguise = { radius: obj.radius, patrol: obj.patrol };
+        break;
+      }
       case "exit":
         exitSprite = new groups.exit.Sprite(obj.x, obj.y);
         break;
     }
   }
   return { start, exitSprite };
+}
+
+// The false carrot: drawn like a carrot with a faint, slightly-off sheen sweeping
+// across it, then it turns into a stink bug when the farmer gets close.
+// Pure functions so they can be tested without p5.
+
+// The sheen is a pale violet, a colour no real carrot has.
+const SHEEN = [240, 225, 255];
+const SHEEN_STRENGTH = 0.5;
+const BAND_HALF_WIDTH = 0.14;
+
+// Returns a copy of an RGBA pixel buffer with a diagonal highlight band centred at
+// `position` (0 = top-left corner, 1 = bottom-right). Transparent pixels are left
+// alone so the carrot's silhouette is exactly the real carrot's.
+function applySheen(rgba, width, height, position) {
+  const out = new Uint8ClampedArray(rgba);
+  const span = width + height - 2 || 1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (out[i + 3] === 0) continue;
+      const distance = Math.abs((x + y) / span - position);
+      if (distance >= BAND_HALF_WIDTH) continue;
+      const amount = (1 - distance / BAND_HALF_WIDTH) * SHEEN_STRENGTH;
+      for (let c = 0; c < 3; c++) out[i + c] = Math.round(out[i + c] + (SHEEN[c] - out[i + c]) * amount);
+    }
+  }
+  return out;
+}
+
+// The animation holds the carrot as players see it (carrot-1: the game's real carrots
+// don't cycle frames) for PLAIN_FRAMES, then sweeps the band across it, and repeats.
+const PLAIN_FRAMES = 6;
+const SHEEN_SWEEP = [0.1, 0.35, 0.6, 0.85];
+const FRAME_DELAY = 24; // game frames per animation frame: a ~1.6s shimmer every ~4s
+
+function isWithin(a, b, radius) {
+  return Math.hypot(a.x - b.x, a.y - b.y) <= radius;
 }
 
 // Which animation the player shows, decided from game state alone. Kept free of p5play
@@ -301,6 +385,7 @@ let playerIdle, playerJump, playerSuccess, playerDamage, bugsDefault;
 let tutorialMessage;
 let walls;
 let carrotsDefault;
+let fakeCarrots, fakeCarrotAni; // lookalike carrots that turn into stink bugs
 let img, uncollectedimg, collectedimg, barnimg, bgImg, buttonImg, logoImg;
 let gameoverImg, menubuttonImg, gameCompleteimg, playAgainImg;
 var x1 = 0;
@@ -317,6 +402,8 @@ const GROUND_BOTTOM_Y = 525;
 const CAMERA_REST_Y = GROUND_BOTTOM_Y - GAME_HEIGHT / 2;
 const CAMERA_FOLLOW_BELOW_Y = GROUND_BOTTOM_Y - GAME_HEIGHT + 5; // player nears the top edge
 const BUG_SPEED = 1; // px/frame
+const REVEAL_FRAMES = 12; // how long a false carrot takes to pop into a stink bug
+const REVEAL_START_SCALE = 0.3;
 const FALL_DELAY_FRAMES = 30; // ~0.5s at 60fps between landing and the platform dropping
 const DAMAGE_FRAMES = 20;     // how long the hurt sprite shows after a hit
 let damagedUntil = 0;
@@ -464,6 +551,13 @@ window.setup = () => {
   );
   carrotsDefault.frameDelay = 32;
 
+  // false carrots: the carrot as drawn, with a faint sheen sweeping across it now and then
+  fakeCarrots = new Group();
+  fakeCarrots.w = 50;
+  fakeCarrots.h = 50;
+  fakeCarrots.collider = "static";
+  buildFakeCarrotAnimation();
+
 
   // stink bugs main
   bugs = new Group();
@@ -573,11 +667,38 @@ window.draw = () => {
   // allSprites.debug = mouse.pressing();
   
   carrots.ani = carrotsDefault;
+  // Give each false carrot its animation once. Re-assigning it every frame restarts it,
+  // which is why the real carrots (which do that) never leave their first frame.
+  if (fakeCarrotAni) {
+    for (const fake of fakeCarrots) {
+      if (!fake.shimmering) {
+        fake.ani = fakeCarrotAni;
+        fake.shimmering = true;
+      }
+    }
+  }
 
   bugs.ani = bugsDefault;
 
   // bugs that define a patrol walk back and forth between its ends
   for (const bug of bugs) stepPatrol(bug, BUG_SPEED);
+
+  // a false carrot gives itself away when the farmer gets close
+  if (level > 0) {
+    for (const fake of [...fakeCarrots]) {
+      if (isWithin(player, fake, fake.disguise.radius)) {
+        const bug = revealFakeCarrot(fake, bugs);
+        bug.revealedAt = frameCount;
+        bug.scale = REVEAL_START_SCALE;
+      }
+    }
+  }
+  // the revealed bug pops up to full size over a few frames
+  for (const bug of bugs) {
+    if (bug.revealedAt !== undefined && bug.scale.x < 1) {
+      bug.scale = Math.min(1, REVEAL_START_SCALE + ((frameCount - bug.revealedAt) / REVEAL_FRAMES) * (1 - REVEAL_START_SCALE));
+    }
+  }
 
   camera.x = player.x;
  //camera.y = player.y - 150;
@@ -682,13 +803,30 @@ function levels() {
     lives = 3;
   }
   score = 0;
-  const built = buildLevel(data, { walls, ground, platform, falling, spikes, bugs, carrots, exit }, { groundImage });
+  const built = buildLevel(data, { walls, ground, platform, falling, spikes, bugs, carrots, fakeCarrots, exit }, { groundImage });
   levelStart = built.start;
   player.x = levelStart.x;
   player.y = levelStart.y;
   player.visible = true;
   player.overlaps(carrots, collect);
+  player.overlaps(fakeCarrots); // walk through them; they never get collected
   player.overlaps(built.exitSprite);
+}
+
+// Builds the false carrot's animation once carrot-1 (the frame real carrots show) has loaded.
+function buildFakeCarrotAnimation() {
+  loadImage("./assets/carrot-1.png", (base) => {
+    const plain = Array.from({ length: PLAIN_FRAMES }, () => base);
+    const sheened = SHEEN_SWEEP.map((position) => {
+      const copy = base.get();
+      copy.loadPixels();
+      copy.pixels.set(applySheen(copy.pixels, copy.width, copy.height, position));
+      copy.updatePixels();
+      return copy;
+    });
+    fakeCarrotAni = loadAnimation(...plain, ...sheened);
+    fakeCarrotAni.frameDelay = FRAME_DELAY;
+  });
 }
 
 // Ground pieces come in any width, so tile the 800px strip across a p5 image.
@@ -745,6 +883,7 @@ function clearPrevLevel() { // removes all previous sprites and tiles to reset f
   walls.removeAll();
   spikes.removeAll();
   carrots.removeAll();
+  fakeCarrots.removeAll();
   falling.removeAll();
   ground.removeAll();
   exit.removeAll();

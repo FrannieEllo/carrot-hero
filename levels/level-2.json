@@ -80,12 +80,14 @@
       "type": "spikes",
       "x": 2545,
       "y": 385,
+      "facing": "left",
       "flip": false
     },
     {
       "type": "spikes",
       "x": 2810,
       "y": 385,
+      "facing": "right",
       "flip": true
     },
     {

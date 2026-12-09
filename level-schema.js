@@ -36,9 +36,9 @@ export const OBJECT_TYPES = {
   },
   spikes: {
     label: "Spikes",
-    box: { w: 26, h: 104 },
+    box: { w: 26, h: 104 }, // as drawn: tips pointing left. Up/down swap width and height.
     image: { src: "assets/spikes.png", w: 26, h: 104 },
-    props: { flip: false },
+    props: { facing: "up" },
   },
   bug: {
     label: "Stink bug",
@@ -51,13 +51,28 @@ export const OBJECT_TYPES = {
     box: { w: 50, h: 50 },
     image: { src: "assets/carrot-1.png", w: 56, h: 56 },
   },
+  // Looks like a carrot (with a faint sheen) until the farmer gets within `radius`,
+  // then turns into a stink bug that patrols `patrol` pixels to its right and back.
+  fakecarrot: {
+    label: "False carrot",
+    box: { w: 50, h: 50 },
+    image: { src: "assets/carrot-1.png", w: 56, h: 56 },
+    props: { radius: 150, patrol: 150 },
+  },
 };
+
+// Which way the spikes' tips point. The sprite is drawn pointing left, so each
+// direction is that many degrees clockwise from it.
+export const FACINGS = ["up", "right", "down", "left"];
+export const FACING_DEGREES = { left: 0, up: 90, right: 180, down: 270 };
 
 export const LIMITS = {
   maxObjects: 800,
   coordinate: 20000,
   maxPatrol: 2000,
   minGroundWidth: 100,
+  minTriggerRadius: 40,
+  maxTriggerRadius: 600,
   maxMessages: 12,
   maxMessageLength: 120,
   maxCarrotsInHud: 5, // the game HUD only has five carrot slots
@@ -85,12 +100,15 @@ export function newLevelId(name, random = Math.random) {
 
 // Collider and sprite sizes for one placed object. Ground is the only piece whose
 // width is per-object.
+const sidewaysSpikes = (obj) => obj.type === "spikes" && (obj.facing === "up" || obj.facing === "down");
 export function boxOf(obj) {
   const { box } = OBJECT_TYPES[obj.type];
+  if (sidewaysSpikes(obj)) return { w: box.h, h: box.w };
   return obj.type === "ground" ? { w: obj.w, h: box.h } : box;
 }
 export function imageSizeOf(obj) {
   const { image } = OBJECT_TYPES[obj.type];
+  if (sidewaysSpikes(obj)) return { w: image.h, h: image.w };
   return obj.type === "ground" ? { w: obj.w, h: image.h } : image;
 }
 
@@ -197,10 +215,13 @@ export function validateLevel(level) {
     if (obj.type === "ground" && !(Number.isInteger(obj.w) && obj.w >= LIMITS.minGroundWidth && obj.w <= LIMITS.coordinate)) {
       fail(`Ground width must be a whole number from ${LIMITS.minGroundWidth} to ${LIMITS.coordinate}.`);
     }
-    if (obj.type === "bug" && !(Number.isInteger(obj.patrol) && obj.patrol >= 0 && obj.patrol <= LIMITS.maxPatrol)) {
-      fail(`Stink bug patrol must be a whole number from 0 to ${LIMITS.maxPatrol}.`);
+    if ((obj.type === "bug" || obj.type === "fakecarrot") && !(Number.isInteger(obj.patrol) && obj.patrol >= 0 && obj.patrol <= LIMITS.maxPatrol)) {
+      fail(`${def.label} patrol must be a whole number from 0 to ${LIMITS.maxPatrol}.`);
     }
-    if (obj.type === "spikes" && typeof obj.flip !== "boolean") fail("Spikes need a flip setting.");
+    if (obj.type === "fakecarrot" && !(Number.isInteger(obj.radius) && obj.radius >= LIMITS.minTriggerRadius && obj.radius <= LIMITS.maxTriggerRadius)) {
+      fail(`False carrot trigger distance must be a whole number from ${LIMITS.minTriggerRadius} to ${LIMITS.maxTriggerRadius}.`);
+    }
+    if (obj.type === "spikes" && !FACINGS.includes(obj.facing)) fail("Spikes need a direction: up, right, down or left.");
   });
 
   if (counts.start !== 1) fail("Place exactly one player start.");
@@ -231,9 +252,16 @@ export function sanitizeLevel(level) {
     world: { left: level.world?.left, right: level.world?.right, ceiling: level.world?.ceiling, ...(level.world?.manual ? { manual: true } : {}) },
     objects: (Array.isArray(level.objects) ? level.objects : []).map((o) => {
       const out = { type: o?.type, x: o?.x, y: o?.y };
-      if (o?.type === "bug") out.patrol = o.patrol;
+      if (o?.type === "bug" || o?.type === "fakecarrot") out.patrol = o.patrol;
+      if (o?.type === "fakecarrot") out.radius = o.radius;
       if (o?.type === "ground") out.w = o.w;
-      if (o?.type === "spikes") out.flip = o.flip;
+      if (o?.type === "spikes") {
+        out.facing = o.facing;
+        // The deployed game reads levels straight from main, and code from before `facing`
+        // rejects spikes without a boolean `flip`. Keep it (derived) so such a level still
+        // loads there; only left/right can be expressed. Safe to drop once nothing old is deployed.
+        out.flip = o.facing === "right";
+      }
       return out;
     }),
   };
@@ -255,7 +283,13 @@ export function playableFingerprint(level) {
 // Fills in fields that older drafts were saved without.
 export function upgradeLevel(level) {
   level.messages ??= [];
-  for (const obj of level.objects ?? []) if (obj.type === "ground") obj.w ??= OBJECT_TYPES.ground.props.w;
+  for (const obj of level.objects ?? []) {
+    if (obj.type === "ground") obj.w ??= OBJECT_TYPES.ground.props.w;
+    if (obj.type === "spikes" && "flip" in obj) { // the first editor version only mirrored left-pointing spikes
+      obj.facing ??= obj.flip ? "right" : "left";
+      delete obj.flip;
+    }
+  }
   return level;
 }
 
