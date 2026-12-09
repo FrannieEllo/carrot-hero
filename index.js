@@ -1,4 +1,4 @@
-import { buildLevel, loadPublishedLevels, loadTestLevel, messageAt, stepPatrol } from "./level-loader.js";
+import { buildLevel, loadLevels, loadTestLevel, messageAt, stepPatrol } from "./level-loader.js";
 import { pickPlayerAnimation } from "./player-animation.js";
 
 console.log("Game start!")
@@ -194,7 +194,7 @@ window.setup = () => {
       levels();
     });
   } else {
-    Promise.all([loadPublishedLevels(), new Promise((resolve) => ready(resolve))]).then(([loaded]) => { levelData = loaded; });
+    Promise.all([loadLevels(), new Promise((resolve) => ready(resolve))]).then(([loaded]) => { levelData = loaded; });
   }
 }
 

@@ -76,3 +76,21 @@ deploy (GitHub Pages) the editor still drafts and tests, but Publish downloads t
 level file instead.
 
 Level files are plain JSON, see `level-schema.js` for the format and limits.
+
+## Publishing a new level (no deploy needed)
+
+Levels are data files in `levels/` (`manifest.json` plus one JSON file per level).
+The deployed game reads them from `main` on GitHub
+(`https://raw.githubusercontent.com/FrannieEllo/carrot-hero/main/levels/`), so a
+new level goes live once it is merged to `main` — no `npm run deploy`. GitHub
+caches those files for about 5 minutes, so allow a few minutes after merging.
+
+1. Run `npm run start`, open the level editor and click **Publish**. This writes
+   the level into `./levels` (local development reads `./levels` directly, so it
+   shows up in your local game immediately).
+2. Commit the changed files under `levels/` on a branch and open a PR.
+3. Merge it. Players get the new level the next time they load the game.
+
+If GitHub can't be reached, the game falls back to the copy of `levels/` bundled
+with the last deploy. Changes to game *code* (anything outside `levels/`) still
+need `npm run deploy`.
