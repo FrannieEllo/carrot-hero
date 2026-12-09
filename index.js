@@ -1,4 +1,5 @@
-import { buildLevel, loadLevels, loadTestLevel, messageAt, stepPatrol } from "./level-loader.js";
+import { buildLevel, loadLevels, loadTestLevel, messageAt, revealFakeCarrot, stepPatrol } from "./level-loader.js";
+import { FRAME_DELAY, PLAIN_FRAMES, SHEEN_SWEEP, applySheen, isWithin } from "./fake-carrot.js";
 import { pickPlayerAnimation } from "./player-animation.js";
 
 console.log("Game start!")
@@ -9,6 +10,7 @@ let playerIdle, playerJump, playerSuccess, playerDamage, bugsDefault;
 let tutorialMessage
 let walls, bgm, pickup;
 let carrotsDefault;
+let fakeCarrots, fakeCarrotAni; // lookalike carrots that turn into stink bugs
 let img, uncollectedimg, collectedimg, barnimg, bgImg, buttonImg, logoImg;
 let gameoverImg, menubuttonImg, gameCompleteimg, lvl1img, lvl2img, playAgainImg;
 var x1 = 0;
@@ -26,6 +28,8 @@ const GROUND_BOTTOM_Y = 525;
 const CAMERA_REST_Y = GROUND_BOTTOM_Y - GAME_HEIGHT / 2;
 const CAMERA_FOLLOW_BELOW_Y = GROUND_BOTTOM_Y - GAME_HEIGHT + 5; // player nears the top edge
 const BUG_SPEED = 1; // px/frame
+const REVEAL_FRAMES = 12; // how long a false carrot takes to pop into a stink bug
+const REVEAL_START_SCALE = 0.3;
 const FALL_DELAY_FRAMES = 30; // ~0.5s at 60fps between landing and the platform dropping
 const DAMAGE_FRAMES = 20;     // how long the hurt sprite shows after a hit
 let damagedUntil = 0;
@@ -173,6 +177,13 @@ window.setup = () => {
   );
   carrotsDefault.frameDelay = 32;
 
+  // false carrots: the carrot as drawn, with a faint sheen sweeping across it now and then
+  fakeCarrots = new Group();
+  fakeCarrots.w = 50;
+  fakeCarrots.h = 50;
+  fakeCarrots.collider = "static";
+  buildFakeCarrotAnimation();
+
 
   // stink bugs main
   bugs = new Group();
@@ -282,11 +293,38 @@ window.draw = () => {
   // allSprites.debug = mouse.pressing();
   
   carrots.ani = carrotsDefault;
+  // Give each false carrot its animation once. Re-assigning it every frame restarts it,
+  // which is why the real carrots (which do that) never leave their first frame.
+  if (fakeCarrotAni) {
+    for (const fake of fakeCarrots) {
+      if (!fake.shimmering) {
+        fake.ani = fakeCarrotAni;
+        fake.shimmering = true;
+      }
+    }
+  }
 
   bugs.ani = bugsDefault;
 
   // bugs that define a patrol walk back and forth between its ends
   for (const bug of bugs) stepPatrol(bug, BUG_SPEED);
+
+  // a false carrot gives itself away when the farmer gets close
+  if (level > 0) {
+    for (const fake of [...fakeCarrots]) {
+      if (isWithin(player, fake, fake.disguise.radius)) {
+        const bug = revealFakeCarrot(fake, bugs);
+        bug.revealedAt = frameCount;
+        bug.scale = REVEAL_START_SCALE;
+      }
+    }
+  }
+  // the revealed bug pops up to full size over a few frames
+  for (const bug of bugs) {
+    if (bug.revealedAt !== undefined && bug.scale.x < 1) {
+      bug.scale = Math.min(1, REVEAL_START_SCALE + ((frameCount - bug.revealedAt) / REVEAL_FRAMES) * (1 - REVEAL_START_SCALE));
+    }
+  }
 
   camera.x = player.x;
  //camera.y = player.y - 150;
@@ -391,13 +429,30 @@ function levels() {
     lives = 3;
   }
   score = 0;
-  const built = buildLevel(data, { walls, ground, platform, falling, spikes, bugs, carrots, exit }, { groundImage });
+  const built = buildLevel(data, { walls, ground, platform, falling, spikes, bugs, carrots, fakeCarrots, exit }, { groundImage });
   levelStart = built.start;
   player.x = levelStart.x;
   player.y = levelStart.y;
   player.visible = true;
   player.overlaps(carrots, collect);
+  player.overlaps(fakeCarrots); // walk through them; they never get collected
   player.overlaps(built.exitSprite);
+}
+
+// Builds the false carrot's animation once carrot-1 (the frame real carrots show) has loaded.
+function buildFakeCarrotAnimation() {
+  loadImage("./assets/carrot-1.png", (base) => {
+    const plain = Array.from({ length: PLAIN_FRAMES }, () => base);
+    const sheened = SHEEN_SWEEP.map((position) => {
+      const copy = base.get();
+      copy.loadPixels();
+      copy.pixels.set(applySheen(copy.pixels, copy.width, copy.height, position));
+      copy.updatePixels();
+      return copy;
+    });
+    fakeCarrotAni = loadAnimation(...plain, ...sheened);
+    fakeCarrotAni.frameDelay = FRAME_DELAY;
+  });
 }
 
 // Ground pieces come in any width, so tile the 800px strip across a p5 image.
@@ -454,6 +509,7 @@ function clearPrevLevel() { // removes all previous sprites and tiles to reset f
   walls.removeAll();
   spikes.removeAll();
   carrots.removeAll();
+  fakeCarrots.removeAll();
   falling.removeAll();
   ground.removeAll();
   exit.removeAll();

@@ -23,7 +23,11 @@ test("validateLevel", async (t) => {
     ["rejects huge coordinates", (l) => (l.objects.push({ type: "carrot", x: 1e9, y: 0 }), l), /out of bounds/],
     ["rejects fractional patrol", (l) => (l.objects.push({ type: "bug", x: 0, y: 0, patrol: 1.5 }), l), /patrol/],
     ["rejects negative patrol", (l) => (l.objects.push({ type: "bug", x: 0, y: 0, patrol: -1 }), l), /patrol/],
-    ["rejects spikes without flip", (l) => (l.objects.push({ type: "spikes", x: 0, y: 0 }), l), /flip/],
+    ["rejects spikes without a direction", (l) => (l.objects.push({ type: "spikes", x: 0, y: 0 }), l), /direction/],
+    ["rejects an unknown spike direction", (l) => (l.objects.push({ type: "spikes", x: 0, y: 0, facing: "sideways" }), l), /direction/],
+    ["rejects a false carrot with no trigger distance", (l) => (l.objects.push({ type: "fakecarrot", x: 0, y: 0, patrol: 100 }), l), /trigger distance/],
+    ["rejects a too-small trigger distance", (l) => (l.objects.push({ ...createObject("fakecarrot", 0, 0), radius: 10 }), l), /trigger distance/],
+    ["rejects a fractional false-carrot patrol", (l) => (l.objects.push({ ...createObject("fakecarrot", 0, 0), patrol: 1.5 }), l), /patrol/],
     ["rejects a wrong version", (l) => ((l.version = 2), l), /version/],
     ["rejects a tiny world", (l) => ((l.world = { left: 0, right: 10, ceiling: 0 }), l), /World bounds/],
     ["rejects ground that is too narrow", (l) => ((l.objects[0].w = 50), l), /Ground width/],
@@ -137,4 +141,42 @@ test("messages count in the playable fingerprint", () => {
   const b = createBlankLevel("M", "m-aaaa");
   b.messages = [{ from: 0, to: 1, text: "x" }];
   assert.notEqual(playableFingerprint(a), playableFingerprint(b));
+});
+
+test("spikes swap their collider and sprite size when they face up or down", () => {
+  const cases = [["left", 26, 104], ["right", 26, 104], ["up", 104, 26], ["down", 104, 26]];
+  for (const [facing, w, h] of cases) {
+    const spikes = { ...createObject("spikes", 0, 0), facing };
+    assert.deepEqual(boxOf(spikes), { w, h }, facing);
+    const { w: imageW, h: imageH } = imageSizeOf(spikes);
+    assert.deepEqual({ w: imageW, h: imageH }, { w, h }, facing);
+  }
+  assert.equal(createObject("spikes", 0, 0).facing, "up"); // new spikes sit on the floor
+});
+
+test("upgradeLevel converts the old spike flip flag, keeping each spike's look", () => {
+  const level = createBlankLevel("F", "f-aaaa");
+  level.objects.push({ type: "spikes", x: 0, y: 0, flip: false }, { type: "spikes", x: 0, y: 0, flip: true }, { type: "spikes", x: 0, y: 0, flip: true, facing: "down" });
+  upgradeLevel(level);
+  assert.deepEqual(level.objects.slice(-3).map((o) => [o.facing, "flip" in o]), [["left", false], ["right", false], ["down", false]]);
+  assert.equal(validateLevel(level).ok, true);
+});
+
+test("false carrots validate, sanitize and are not counted as carrots", () => {
+  const level = createBlankLevel("Fake", "fake-aaaa");
+  level.objects.push({ ...createObject("fakecarrot", 100, 400), radius: 200, patrol: 80, extra: 1 });
+  const result = validateLevel(level);
+  assert.equal(result.ok, true);
+  assert.match(result.warnings.join(" "), /No carrots/); // a false carrot isn't a real one
+  assert.deepEqual(sanitizeLevel(level).objects.at(-1), { type: "fakecarrot", x: 100, y: 400, patrol: 80, radius: 200 });
+});
+
+test("published spikes keep a derived flip so levels still load in older deployed code", () => {
+  const level = createBlankLevel("Compat", "compat-aaaa");
+  for (const facing of ["left", "right", "up", "down"]) level.objects.push({ ...createObject("spikes", 0, 0), facing });
+  const spikes = sanitizeLevel(level).objects.filter((o) => o.type === "spikes");
+  assert.deepEqual(spikes.map((o) => [o.facing, o.flip]), [["left", false], ["right", true], ["up", false], ["down", false]]);
+  // and the file is still valid for the new code, which ignores flip
+  level.objects = level.objects.map((o) => o);
+  assert.equal(validateLevel(sanitizeLevel(level)).ok, true);
 });

@@ -1,6 +1,6 @@
 // Game-side support for editor-made levels: fetch published levels and turn level
 // data into p5play sprites. index.js owns the groups; they're passed in.
-import { OBJECT_TYPES, validateLevel } from "./level-schema.js";
+import { FACING_DEGREES, OBJECT_TYPES, upgradeLevel, validateLevel } from "./level-schema.js";
 
 export const TEST_LEVEL_STORAGE_KEY = "carrot-hero:test-level";
 
@@ -35,7 +35,7 @@ export async function loadPublishedLevels(baseUrl = "./levels/", fetchFn = fetch
       entries.map(async (entry) => {
         try {
           const levelRes = await fetchFn(`${baseUrl}${entry.file}`, { cache: "no-cache" });
-          const level = await levelRes.json();
+          const level = upgradeLevel(await levelRes.json());
           const { ok, errors } = validateLevel(level);
           if (!ok) throw new Error(errors.join(" "));
           return level;
@@ -57,7 +57,7 @@ export async function loadPublishedLevels(baseUrl = "./levels/", fetchFn = fetch
 export function loadTestLevel(storage = globalThis.localStorage, search = globalThis.location?.search ?? "") {
   if (!new URLSearchParams(search).has("test")) return null;
   try {
-    const level = JSON.parse(storage.getItem(TEST_LEVEL_STORAGE_KEY));
+    const level = upgradeLevel(JSON.parse(storage.getItem(TEST_LEVEL_STORAGE_KEY)));
     return validateLevel(level).ok ? level : null;
   } catch {
     return null;
@@ -80,7 +80,17 @@ export function messageAt(level, x) {
   return level.messages?.find((m) => x > m.from && x < m.to)?.text ?? "";
 }
 
-// groups: { walls, ground, platform, falling, spikes, bugs, carrots, exit }
+// A false carrot has been tripped: swap it for a stink bug in the same spot, which
+// patrols like any other bug. Returns the new bug.
+export function revealFakeCarrot(fake, bugsGroup) {
+  const { x, y, disguise } = fake;
+  fake.remove();
+  const bug = new bugsGroup.Sprite(x, y);
+  if (disguise.patrol > 0) bug.patrol = { minX: x, maxX: x + disguise.patrol, dir: 1 };
+  return bug;
+}
+
+// groups: { walls, ground, platform, falling, spikes, bugs, carrots, fakeCarrots, exit }
 // groundImage(width) supplies the sprite image for a ground piece of that width.
 // Returns the player's start position and the exit sprite.
 export function buildLevel(level, groups, { groundImage = () => "./assets/Ground.png" } = {}) {
@@ -113,7 +123,7 @@ export function buildLevel(level, groups, { groundImage = () => "./assets/Ground
         break;
       case "spikes": {
         const sprite = new groups.spikes.Sprite(obj.x, obj.y);
-        if (obj.flip) sprite.mirror.x = true;
+        sprite.rotation = FACING_DEGREES[obj.facing]; // the collider turns with the art
         break;
       }
       case "bug": {
@@ -124,6 +134,11 @@ export function buildLevel(level, groups, { groundImage = () => "./assets/Ground
       case "carrot":
         new groups.carrots.Sprite(obj.x, obj.y);
         break;
+      case "fakecarrot": {
+        const fake = new groups.fakeCarrots.Sprite(obj.x, obj.y);
+        fake.disguise = { radius: obj.radius, patrol: obj.patrol };
+        break;
+      }
       case "exit":
         exitSprite = new groups.exit.Sprite(obj.x, obj.y);
         break;

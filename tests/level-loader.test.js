@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createBlankLevel, createObject } from "../level-schema.js";
-import { LOCAL_LEVELS_URL, REMOTE_LEVELS_URL, TEST_LEVEL_STORAGE_KEY, buildLevel, levelSources, loadLevels, loadPublishedLevels, loadTestLevel, messageAt, stepPatrol } from "../level-loader.js";
+import { LOCAL_LEVELS_URL, REMOTE_LEVELS_URL, TEST_LEVEL_STORAGE_KEY, buildLevel, levelSources, loadLevels, loadPublishedLevels, loadTestLevel, messageAt, revealFakeCarrot, stepPatrol } from "../level-loader.js";
 
 const json = (body, ok = true) => ({ ok, json: async () => body });
 
@@ -108,11 +108,12 @@ test("loadTestLevel only activates with ?test and a valid stored level", () => {
 function fakeGroups() {
   const created = [];
   const groups = {};
-  for (const name of ["walls", "ground", "platform", "falling", "spikes", "bugs", "carrots", "exit"]) {
+  for (const name of ["walls", "ground", "platform", "falling", "spikes", "bugs", "carrots", "fakeCarrots", "exit"]) {
     groups[name] = {
       Sprite: class {
         constructor(x, y, w, h) {
           Object.assign(this, { x, y, w, h, group: name, mirror: { x: false }, removed: false, moves: [] });
+          this.remove = () => (this.removed = true);
           created.push(this);
         }
         async move(distance) {
@@ -127,7 +128,7 @@ function fakeGroups() {
 
 test("buildLevel creates a sprite per object plus walls, and returns start and exit", () => {
   const level = createBlankLevel("B", "b-aaaa");
-  level.objects.push(createObject("platform", 10, 20), createObject("falling", 30, 40), { ...createObject("spikes", 50, 60), flip: true }, createObject("carrot", 70, 80), { ...createObject("bug", 90, 100), patrol: 0 });
+  level.objects.push(createObject("platform", 10, 20), createObject("falling", 30, 40), { ...createObject("spikes", 50, 60), facing: "right" }, createObject("carrot", 70, 80), { ...createObject("bug", 90, 100), patrol: 0 });
   const fake = fakeGroups();
   const { start, exitSprite } = buildLevel(level, fake.groups);
   assert.deepEqual(start, { x: -300, y: 419 });
@@ -135,7 +136,7 @@ test("buildLevel creates a sprite per object plus walls, and returns start and e
   assert.equal(fake.in("walls").length, 3); // left, right, ceiling
   assert.equal(fake.in("ground").length, 2);
   for (const name of ["platform", "falling", "spikes", "carrots", "bugs"]) assert.equal(fake.in(name).length, 1, name);
-  assert.equal(fake.in("spikes")[0].mirror.x, true);
+  assert.equal(fake.in("spikes")[0].rotation, 180);
   assert.equal(fake.in("walls")[2].rotation, 90);
   assert.equal(fake.in("ground")[0].img, "./assets/Ground.png");
   assert.deepEqual(fake.in("bugs")[0].moves, []); // patrol 0 stands still
@@ -181,4 +182,44 @@ test("messageAt returns the first matching range, or nothing", () => {
   const cases = [[-500, "a"], [-380, "a"], [-374, "b"], [100, "b"], [600, ""], [-800, ""]];
   for (const [x, expected] of cases) assert.equal(messageAt(level, x), expected, String(x));
   assert.equal(messageAt({}, 0), "");
+});
+
+test("each spike direction rotates the sprite a quarter turn further", () => {
+  const level = createBlankLevel("S", "s-aaaa");
+  for (const facing of ["left", "up", "right", "down"]) level.objects.push({ ...createObject("spikes", 0, 0), facing });
+  const fake = fakeGroups();
+  buildLevel(level, fake.groups);
+  assert.deepEqual(fake.in("spikes").map((s) => s.rotation), [0, 90, 180, 270]);
+});
+
+test("old levels with spike flip still load", async () => {
+  const old = createBlankLevel("Old", "old-aaaa");
+  old.objects.push({ type: "spikes", x: 0, y: 0, flip: true });
+  const files = { "./levels/manifest.json": { levels: [{ file: "old-aaaa.json", id: "old-aaaa" }] }, "./levels/old-aaaa.json": old };
+  const [loaded] = await loadPublishedLevels("./levels/", async (url) => json(files[url]));
+  assert.equal(loaded.objects.at(-1).facing, "right");
+});
+
+test("a false carrot is built with its trigger, then revealed as a patrolling stink bug", () => {
+  const level = createBlankLevel("Fake", "fake-aaaa");
+  level.objects.push({ ...createObject("fakecarrot", 300, 420), radius: 180, patrol: 120 });
+  const fake = fakeGroups();
+  buildLevel(level, fake.groups);
+  const [lookalike] = fake.in("fakeCarrots");
+  assert.deepEqual(lookalike.disguise, { radius: 180, patrol: 120 });
+  assert.equal(fake.in("carrots").length, 0); // it is not a collectible carrot
+
+  const bug = revealFakeCarrot(lookalike, fake.groups.bugs);
+  assert.equal(lookalike.removed, true);
+  assert.equal(bug.group, "bugs");
+  assert.deepEqual([bug.x, bug.y], [300, 420]);
+  assert.deepEqual(bug.patrol, { minX: 300, maxX: 420, dir: 1 });
+});
+
+test("a revealed false carrot with patrol 0 stays put", () => {
+  const level = createBlankLevel("Fake", "fake-bbbb");
+  level.objects.push({ ...createObject("fakecarrot", 0, 0), patrol: 0 });
+  const fake = fakeGroups();
+  buildLevel(level, fake.groups);
+  assert.equal(revealFakeCarrot(fake.in("fakeCarrots")[0], fake.groups.bugs).patrol, undefined);
 });

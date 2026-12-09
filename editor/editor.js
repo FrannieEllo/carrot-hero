@@ -1,4 +1,4 @@
-import { LIMITS, OBJECT_TYPES, createBlankLevel, createObject, newLevelId, playableFingerprint, updateWorld, upgradeLevel, validateLevel } from "../level-schema.js";
+import { FACINGS, LIMITS, OBJECT_TYPES, createBlankLevel, createObject, newLevelId, playableFingerprint, updateWorld, upgradeLevel, validateLevel } from "../level-schema.js";
 import { TEST_LEVEL_STORAGE_KEY } from "../level-loader.js";
 import { createDraftStore } from "./drafts.js";
 import { createHistory } from "./history.js";
@@ -16,6 +16,7 @@ let published = [];         // manifest entries
 let canPublish = false;     // true when running under the dev server
 let saveTimer = 0;
 let toastTimer = 0;
+let lastSavedAt = null;
 
 const level = () => record.level;
 const snapshot = () => JSON.stringify(level());
@@ -25,11 +26,17 @@ const snapshot = () => JSON.stringify(level());
 function saveNow() {
   clearTimeout(saveTimer);
   saveTimer = 0;
-  if (!drafts.save(record)) toast("Couldn't save the draft — browser storage is full or blocked.", "error");
+  if (drafts.save(record)) lastSavedAt = new Date();
+  else toast("Couldn't save the draft — browser storage is full or blocked.", "error");
+  renderSaveState();
+}
+function renderSaveState() {
+  $("save-state").textContent = saveTimer ? "Saving…" : lastSavedAt ? `Saved ${lastSavedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "";
 }
 function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveNow, 300);
+  renderSaveState();
 }
 window.addEventListener("beforeunload", () => saveTimer && saveNow());
 
@@ -146,30 +153,50 @@ function toast(message, tone = "info") {
 const isTested = () => record.testedFingerprint === playableFingerprint(level());
 const publishedEntry = () => published.find((entry) => entry.id === level().id);
 
+// Grouped by what the piece does in a level, so the list reads as a toolbox rather than a pile.
+const PALETTE_GROUPS = [
+  ["Start and finish", ["start", "exit"]],
+  ["Terrain", ["ground", "platform", "falling"]],
+  ["Hazards", ["spikes", "bug", "fakecarrot"]],
+  ["Collectibles", ["carrot"]],
+];
+
 function buildPalette() {
-  const list = $("palette");
-  for (const [type, def] of Object.entries(OBJECT_TYPES)) {
-    const item = document.createElement("li");
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "palette-item";
-    button.draggable = true;
-    button.dataset.type = type;
-    button.setAttribute("aria-pressed", "false");
-    button.innerHTML = `<span class="palette-thumb"><img alt="" src="./${def.image.src}"></span><span></span>`;
-    button.lastElementChild.textContent = def.label;
-    button.addEventListener("dragstart", (e) => {
-      e.dataTransfer.setData("text/plain", type);
-      e.dataTransfer.effectAllowed = "copy";
-      stage.setGhost(type, false);
-    });
-    button.addEventListener("dragend", () => stage.setGhost(null));
-    button.addEventListener("click", () => {
-      const wasArmed = stage.armed && button.getAttribute("aria-pressed") === "true";
-      armPalette(wasArmed ? null : type);
-    });
-    item.append(button);
-    list.append(item);
+  const container = $("palette");
+  for (const [title, types] of PALETTE_GROUPS) {
+    const group = document.createElement("section");
+    group.className = "palette-group";
+    const heading = document.createElement("h3");
+    heading.className = "palette-group-title";
+    heading.textContent = title;
+    const list = document.createElement("ul");
+    list.className = "palette-list";
+    for (const type of types) {
+      const def = OBJECT_TYPES[type];
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "palette-item";
+      button.draggable = true;
+      button.dataset.type = type;
+      button.setAttribute("aria-pressed", "false");
+      button.innerHTML = `<span class="palette-thumb"><img alt="" src="./${def.image.src}"></span><span></span>`;
+      button.lastElementChild.textContent = def.label;
+      button.addEventListener("dragstart", (e) => {
+        e.dataTransfer.setData("text/plain", type);
+        e.dataTransfer.effectAllowed = "copy";
+        stage.setGhost(type, false);
+      });
+      button.addEventListener("dragend", () => stage.setGhost(null));
+      button.addEventListener("click", () => {
+        const wasArmed = stage.armed && button.getAttribute("aria-pressed") === "true";
+        armPalette(wasArmed ? null : type);
+      });
+      item.append(button);
+      list.append(item);
+    }
+    group.append(heading, list);
+    container.append(group);
   }
 }
 function armPalette(type) {
@@ -190,10 +217,13 @@ function refreshInspector() {
   setUnlessFocused($("prop-y"), obj.y);
   $("prop-width-field").hidden = obj.type !== "ground";
   if (obj.type === "ground") setUnlessFocused($("prop-width"), obj.w);
-  $("prop-patrol-field").hidden = obj.type !== "bug";
-  if (obj.type === "bug") setUnlessFocused($("prop-patrol"), obj.patrol);
-  $("prop-flip-field").hidden = obj.type !== "spikes";
-  if (obj.type === "spikes") $("prop-flip").checked = obj.flip;
+  const hasPatrol = obj.type === "bug" || obj.type === "fakecarrot";
+  $("prop-patrol-field").hidden = !hasPatrol;
+  if (hasPatrol) setUnlessFocused($("prop-patrol"), obj.patrol);
+  $("prop-radius-field").hidden = obj.type !== "fakecarrot";
+  if (obj.type === "fakecarrot") setUnlessFocused($("prop-radius"), obj.radius);
+  $("prop-facing-field").hidden = obj.type !== "spikes";
+  if (obj.type === "spikes") $("prop-facing").value = obj.facing;
   $("duplicate").disabled = Boolean(OBJECT_TYPES[obj.type].singleton);
 }
 
@@ -217,26 +247,40 @@ function refreshChecks() {
   $("count-summary").textContent = Object.entries(counts)
     .map(([type, n]) => `${n} ${OBJECT_TYPES[type].label.toLowerCase()}`)
     .join(" · ");
+  const card = $("check-title").closest(".card");
+  card.dataset.tone = errors.length ? "negative" : isTested() ? "positive" : "";
   return errors.length === 0;
+}
+
+// Where a draft is in its life: draft -> tested -> live. Used by the Info Bar and the levels list.
+function stageOf(rec) {
+  if (rec.publishedSnapshot === JSON.stringify(rec.level)) return "live";
+  if (rec.testedFingerprint === playableFingerprint(rec.level)) return "tested";
+  return "draft";
 }
 
 function refreshStatus(valid) {
   const chip = $("status-chip");
   const entry = publishedEntry();
-  if (entry && record.publishedSnapshot === snapshot()) {
+  const stageNow = stageOf(record);
+  const unchanged = stageNow === "live";
+  if (unchanged) {
     chip.textContent = "Published";
     chip.dataset.tone = "positive";
   } else if (entry || record.publishedSnapshot) {
     chip.textContent = "Published · unpublished changes";
     chip.dataset.tone = "accent";
-  } else if (isTested()) {
-    chip.textContent = "Draft · tested";
-    chip.dataset.tone = "positive";
   } else {
-    chip.textContent = "Draft";
-    chip.dataset.tone = "";
+    chip.textContent = "";
   }
-  const unchanged = record.publishedSnapshot === snapshot();
+
+  const order = ["draft", "tested", "live"];
+  document.querySelectorAll("#stepper li").forEach((li) => {
+    const at = order.indexOf(li.dataset.step);
+    li.dataset.state = at < order.indexOf(stageNow) ? "done" : at === order.indexOf(stageNow) ? "current" : "todo";
+    li.toggleAttribute("aria-current", at === order.indexOf(stageNow));
+  });
+
   $("publish").disabled = !(valid && isTested()) || unchanged;
   $("publish").textContent = canPublish ? (entry ? "Update published level" : "Publish") : "Download level file";
   $("publish").title = !valid
@@ -247,6 +291,22 @@ function refreshStatus(valid) {
         ? "No changes since the last publish."
         : "";
   $("test").disabled = !valid;
+
+  // One primary button at a time: whatever the next step is.
+  $("test").dataset.primary = String(valid && !isTested());
+  $("publish").dataset.primary = String(valid && isTested() && !unchanged);
+  const index = published.findIndex((p) => p.id === level().id);
+  $("next-step").textContent = !valid
+    ? "Fix the problems in Level check to continue"
+    : !isTested()
+      ? "Next: test the level"
+      : unchanged
+        ? `Live in the game as level ${index + 1}`
+        : canPublish
+          ? "Next: publish it to the game"
+          : "Next: download the level file";
+  $("crumb-position").textContent = index >= 0 ? `Level ${index + 1}` : "New level";
+  $("level-id").textContent = level().id;
 }
 
 function refresh() {
@@ -283,10 +343,22 @@ $("prop-patrol").addEventListener("change", () => {
   commit(() => (obj.patrol = Math.max(0, Math.min(LIMITS.maxPatrol, numberFrom($("prop-patrol"), obj.patrol)))));
   $("prop-patrol").value = obj.patrol;
 });
-$("prop-flip").addEventListener("change", () => {
+$("prop-radius").addEventListener("change", () => {
   const obj = level().objects[selected];
-  commit(() => (obj.flip = $("prop-flip").checked));
+  commit(() => (obj.radius = Math.max(LIMITS.minTriggerRadius, Math.min(LIMITS.maxTriggerRadius, numberFrom($("prop-radius"), obj.radius)))));
+  $("prop-radius").value = obj.radius;
 });
+$("prop-facing").addEventListener("change", () => {
+  const obj = level().objects[selected];
+  commit(() => (obj.facing = $("prop-facing").value));
+});
+// Quarter turn clockwise: up -> right -> down -> left.
+function rotateSelected() {
+  const obj = level().objects[selected];
+  if (obj?.type !== "spikes") return;
+  commit(() => (obj.facing = FACINGS[(FACINGS.indexOf(obj.facing) + 1) % FACINGS.length]));
+}
+$("rotate").addEventListener("click", rotateSelected);
 $("inspector").addEventListener("submit", (e) => e.preventDefault());
 $("duplicate").addEventListener("click", duplicateSelected);
 $("delete").addEventListener("click", deleteSelected);
@@ -319,6 +391,8 @@ document.addEventListener("keydown", (e) => {
   } else if (mod && e.key.toLowerCase() === "d") {
     e.preventDefault();
     duplicateSelected();
+  } else if (e.key.toLowerCase() === "r" && !mod) {
+    rotateSelected();
   } else if (e.key === "Delete" || e.key === "Backspace") {
     e.preventDefault();
     deleteSelected();
@@ -482,7 +556,9 @@ $("confirm-publish").addEventListener("click", async () => {
 
 // ---------- level manager ----------
 
-function row({ title, meta, buttons }) {
+const STAGE_CHIPS = { draft: { text: "Draft", tone: "" }, tested: { text: "Tested", tone: "accent" }, live: { text: "Live", tone: "positive" } };
+
+function row({ title, meta, buttons, stage }) {
   const li = document.createElement("li");
   const main = document.createElement("div");
   main.className = "row-main";
@@ -504,7 +580,15 @@ function row({ title, meta, buttons }) {
     b.addEventListener("click", onClick);
     actions.append(b);
   }
-  li.append(main, actions);
+  if (stage) {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.textContent = STAGE_CHIPS[stage].text;
+    chip.dataset.tone = STAGE_CHIPS[stage].tone;
+    li.append(main, chip, actions);
+  } else {
+    li.append(main, actions);
+  }
   return li;
 }
 function emptyRow(text) {
@@ -520,6 +604,7 @@ function renderManager() {
     ...(all.length
       ? all.map((d) =>
           row({
+            stage: stageOf(d),
             title: d.level.name || "Untitled level",
             meta: `${d.level.objects.length} pieces · edited ${new Date(d.updatedAt).toLocaleString()}${d.level.id === level().id ? " · open now" : ""}`,
             buttons: [
@@ -532,6 +617,8 @@ function renderManager() {
       : [emptyRow("No drafts yet.")])
   );
 
+  $("count-drafts").textContent = all.length;
+  $("count-live").textContent = published.length;
   $("published-hint").textContent = canPublish
     ? "The game plays these in order, top to bottom. Level 1 is the first one listed."
     : "Read-only here — run the editor locally (npm start) to reorder or unpublish.";
@@ -539,6 +626,7 @@ function renderManager() {
     ...(published.length
       ? published.map((p, i) =>
           row({
+            stage: "live",
             title: `${i + 1}. ${p.name}`,
             meta: p.author ? `by ${p.author}` : "no author",
             buttons: [
@@ -619,6 +707,7 @@ async function unpublish(entry) {
 $("open-manager").addEventListener("click", () => {
   saveNow();
   renderManager();
+  selectTab("drafts");
   $("manager").showModal();
 });
 $("close-manager").addEventListener("click", () => $("manager").close());
@@ -627,6 +716,31 @@ $("new-level").addEventListener("click", () => {
   newDraft();
   $("manager").close();
 });
+
+function selectTab(name) {
+  for (const tab of ["drafts", "live"]) {
+    $(`tab-${tab}`).setAttribute("aria-selected", String(tab === name));
+    $(`panel-${tab}`).hidden = tab !== name;
+  }
+}
+$("tab-drafts").addEventListener("click", () => selectTab("drafts"));
+$("tab-live").addEventListener("click", () => selectTab("live"));
+document.querySelector(".tabs").addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  const next = $("tab-drafts").getAttribute("aria-selected") === "true" ? "live" : "drafts";
+  selectTab(next);
+  $(`tab-${next}`).focus();
+});
+
+$("toggle-rail").addEventListener("click", () => {
+  const collapsed = $("workspace").dataset.rail !== "collapsed";
+  $("workspace").dataset.rail = collapsed ? "collapsed" : "";
+  $("toggle-rail").setAttribute("aria-expanded", String(!collapsed));
+  $("toggle-rail").textContent = collapsed ? "Show" : "Hide";
+  stage.render();
+});
+$("open-help").addEventListener("click", () => $("help-dialog").showModal());
+$("close-help").addEventListener("click", () => $("help-dialog").close());
 
 // ---------- start ----------
 
