@@ -79,3 +79,42 @@ test("reorderLevels requires every id exactly once", () =>
       await assert.rejects(reorderLevels(dir, bad), LevelStoreError);
     }
   }));
+
+// ---- pure manifest transforms (shared by the local store and any remote publisher) ----
+import { levelFileName, manifestInOrder, manifestWithLevel, manifestWithout, prepareLevel } from "../level-store.js";
+
+const entry = (id, name = id) => ({ id, name, author: "", file: `${id}.json`, publishedAt: "p", updatedAt: "u" });
+
+test("manifestWithLevel appends new levels and updates existing ones in place, without mutating", () => {
+  const before = { levels: [entry("a-aaaa"), entry("b-bbbb")] };
+  const snapshot = JSON.stringify(before);
+  const added = manifestWithLevel(before, level("C", "c-cccc"), () => new Date("2026-01-01T00:00:00Z"));
+  assert.deepEqual(added.levels.map((l) => l.id), ["a-aaaa", "b-bbbb", "c-cccc"]);
+  assert.equal(added.levels[2].publishedAt, "2026-01-01T00:00:00.000Z");
+  const updated = manifestWithLevel(before, level("A renamed", "a-aaaa"), () => new Date("2026-02-01T00:00:00Z"));
+  assert.deepEqual(updated.levels.map((l) => l.name), ["A renamed", "b-bbbb"]);
+  assert.equal(updated.levels[0].publishedAt, "p"); // keeps its original publish date
+  assert.equal(JSON.stringify(before), snapshot);
+});
+
+test("manifestWithout returns the removed entry, and rejects bad or unknown ids", () => {
+  const before = { levels: [entry("a-aaaa", "Alpha"), entry("b-bbbb")] };
+  const { manifest, entry: removed } = manifestWithout(before, "a-aaaa");
+  assert.deepEqual(manifest.levels.map((l) => l.id), ["b-bbbb"]);
+  assert.equal(removed.name, "Alpha");
+  assert.throws(() => manifestWithout(before, "../x"), { status: 400 });
+  assert.throws(() => manifestWithout(before, "nope-aaaa"), { status: 404 });
+});
+
+test("manifestInOrder needs every id exactly once", () => {
+  const before = { levels: [entry("a-aaaa"), entry("b-bbbb")] };
+  assert.deepEqual(manifestInOrder(before, ["b-bbbb", "a-aaaa"]).levels.map((l) => l.id), ["b-bbbb", "a-aaaa"]);
+  for (const bad of [["a-aaaa"], ["a-aaaa", "a-aaaa"], ["a-aaaa", "z-zzzz"], null]) assert.throws(() => manifestInOrder(before, bad), LevelStoreError);
+});
+
+test("prepareLevel validates, strips unknown fields, and names files after the id", () => {
+  assert.throws(() => prepareLevel({ ...level("Bad", "bad-aaaa"), objects: [] }), LevelStoreError);
+  const clean = prepareLevel({ ...level("Ok", "ok-aaaa"), secret: "x" });
+  assert.equal("secret" in clean, false);
+  assert.equal(levelFileName(clean.id), "ok-aaaa.json");
+});
