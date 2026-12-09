@@ -1,4 +1,5 @@
 import { buildLevel, loadLevels, loadTestLevel, messageAt, stepPatrol } from "./level-loader.js";
+import { pickPlayerAnimation } from "./player-animation.js";
 
 console.log("Game start!")
 
@@ -26,6 +27,8 @@ const CAMERA_REST_Y = GROUND_BOTTOM_Y - GAME_HEIGHT / 2;
 const CAMERA_FOLLOW_BELOW_Y = GROUND_BOTTOM_Y - GAME_HEIGHT + 5; // player nears the top edge
 const BUG_SPEED = 1; // px/frame
 const FALL_DELAY_FRAMES = 30; // ~0.5s at 60fps between landing and the platform dropping
+const DAMAGE_FRAMES = 20;     // how long the hurt sprite shows after a hit
+let damagedUntil = 0;
 // Menu art was laid out for a 500px-tall screen; this re-centers it.
 const MENU_OFFSET_Y = (GAME_HEIGHT - 500) / 2;
 // Every level is data (levels/*.json, made in the level editor); level N is levelData[N - 1].
@@ -96,6 +99,15 @@ window.setup = () => {
   playerDamage = loadAnimation(
     "./assets/player-damage-1.png",
   )
+
+  // Register once and switch by name. Assigning an animation *object* every frame makes
+  // p5play clone it each time once it's no longer the current one, restarting it at
+  // frame 0 forever (the idle animation froze after the first jump).
+  player.addAni("idle", playerIdle);
+  player.addAni("jump", playerJump);
+  player.addAni("success", playerSuccess);
+  player.addAni("damage", playerDamage);
+  player.ani = "idle";
 
   // bug animation
   bugsDefault = loadAnimation(
@@ -219,7 +231,6 @@ window.draw = () => {
     player.x = 0;
     player.y = 0;
     player.visible = false;
-    player.ani = playerSuccess;
     image(gameCompleteimg, 125, 130 + MENU_OFFSET_Y, gameCompleteimg.width / 1.25, gameCompleteimg.height / 1.25);
     image(playAgainImg, 265, 325 + MENU_OFFSET_Y, menubuttonImg.width, menubuttonImg.height);
 
@@ -293,14 +304,11 @@ window.draw = () => {
     player.mirror.x = true;
   } else {
     player.vel.x = 0;
-    player.ani = playerIdle;
-
   }
 
   // player y movement
   if ((kb.presses("up") || kb.presses("space")) && isGrounded()) {
     player.vel.y = -27;
-    player.ani = playerJump;
   } else if (kb.pressing("down")) {
     player.vel.y = 50;
   }
@@ -321,7 +329,6 @@ window.draw = () => {
     text(msg, width / 2, 90);
     textAlign(CENTER);
     console.log("That's the end! Thanks for playing.")
-    player.ani = playerSuccess;
   } else if (player.collides(g5)) {
     lives -= 1;
     resetPlayer();
@@ -335,11 +342,19 @@ window.draw = () => {
   // damage to health bar
   if (player.collides(bugs)) {
     lives -=1;
-    player.ani = playerDamage;
+    damagedUntil = frameCount + DAMAGE_FRAMES;
   } else if (player.collides(spikes)) {
     lives -=1
-    player.ani = playerDamage;
+    damagedUntil = frameCount + DAMAGE_FRAMES;
   }
+
+  // One place decides the animation, after this frame's collisions are known.
+  // Assigning the name it already has is a no-op, so idle keeps cycling.
+  player.ani = pickPlayerAnimation({
+    atExit: player.overlapping(exit),
+    damaged: frameCount < damagedUntil,
+    grounded: isGrounded(),
+  });
 
 }
 
