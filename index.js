@@ -16,6 +16,15 @@ var score = 0;
 var lives = 3;
 var timer = 0;
 var level = 0;
+// Screen size. The ground's bottom edge stays pinned to the bottom of the screen,
+// so extra height adds headroom above the player rather than empty space below.
+const GAME_WIDTH = 800;
+const GAME_HEIGHT = 600;
+const GROUND_BOTTOM_Y = 525;
+const CAMERA_REST_Y = GROUND_BOTTOM_Y - GAME_HEIGHT / 2;
+const CAMERA_FOLLOW_BELOW_Y = GROUND_BOTTOM_Y - GAME_HEIGHT + 5; // player nears the top edge
+// Menu art was laid out for a 500px-tall screen; this re-centers it.
+const MENU_OFFSET_Y = (GAME_HEIGHT - 500) / 2;
 let total = "Carrots: " + score;
 let hp = "Lives: " + lives; 
 
@@ -37,7 +46,7 @@ window.setup = () => {
 
 
   // background & environment main
-  createCanvas(800, 500);
+  createCanvas(GAME_WIDTH, GAME_HEIGHT);
   world.gravity.y = 90;
   score = 0;
   x2 = width;
@@ -173,23 +182,23 @@ window.draw = () => {
     player.y = 0;
     player.visible = false; // otherwise the sprite draws on top of the play button
     // menu
-    image(logoImg, 220, 25, logoImg.width, logoImg.height);
-    image(barnimg, 245, 150, barnimg.width / 2, barnimg.height / 2)
-    image(buttonImg, 265, 390, buttonImg.width, buttonImg.height);
+    image(logoImg, 220, 25 + MENU_OFFSET_Y, logoImg.width, logoImg.height);
+    image(barnimg, 245, 150 + MENU_OFFSET_Y, barnimg.width / 2, barnimg.height / 2)
+    image(buttonImg, 265, 390 + MENU_OFFSET_Y, buttonImg.width, buttonImg.height);
 
   } else if (level == -1) { // game over menu
     player.x = 0;
     player.y = 0;
     player.visible = false;
-    image(gameoverImg, 60, 150, gameoverImg.width, gameoverImg.height);
-    image(menubuttonImg, 265, 325, menubuttonImg.width, menubuttonImg.height);
+    image(gameoverImg, 60, 150 + MENU_OFFSET_Y, gameoverImg.width, gameoverImg.height);
+    image(menubuttonImg, 265, 325 + MENU_OFFSET_Y, menubuttonImg.width, menubuttonImg.height);
   } else if (level == -2) { // game complete -> you win!
     player.x = 0;
     player.y = 0;
     player.visible = false;
     player.ani = playerSuccess;
-    image(gameCompleteimg, 125, 130, gameCompleteimg.width / 1.25, gameCompleteimg.height / 1.25);
-    image(playAgainImg, 265, 325, menubuttonImg.width, menubuttonImg.height);
+    image(gameCompleteimg, 125, 130 + MENU_OFFSET_Y, gameCompleteimg.width / 1.25, gameCompleteimg.height / 1.25);
+    image(playAgainImg, 265, 325 + MENU_OFFSET_Y, menubuttonImg.width, menubuttonImg.height);
 
     
   }
@@ -261,10 +270,10 @@ window.draw = () => {
 
   camera.x = player.x;
  //camera.y = player.y - 150;
-  if (player.y < 30) {
+  if (player.y < CAMERA_FOLLOW_BELOW_Y) {
     camera.y = player.y - 50;
   } else {
-    camera.y = 275;
+    camera.y = CAMERA_REST_Y;
   }
   // player x movement
   if (kb.pressing("right")) {
@@ -330,7 +339,7 @@ window.draw = () => {
 window.mouseClicked = () => {
   if (level == 0) {
     if (mouseX > 265 && mouseX < 493) { // menu to level 1
-      if (mouseY > 390 && mouseY < 470) {
+      if (mouseY > 390 + MENU_OFFSET_Y && mouseY < 470 + MENU_OFFSET_Y) {
         level = 1;
         levels();
         console.log("You are now on the level " + level);
@@ -338,7 +347,7 @@ window.mouseClicked = () => {
     }
   } else if (level == -1 || level == -2) {
       if (mouseX > 265 && mouseX < 493) { // back to menu from game over or game complete
-        if (mouseY > 325 && mouseY < 400) {
+        if (mouseY > 325 + MENU_OFFSET_Y && mouseY < 400 + MENU_OFFSET_Y) {
           level = 0;
           console.log("You are now on game menu.");
           console.log(level);
