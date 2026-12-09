@@ -377,6 +377,106 @@ function pickPlayerAnimation({ atExit, damaged, grounded }) {
   return "idle";
 }
 
+// The arcade cabinet frame around the game: a header, the screen bezel, and a base.
+// Styling is in arcade.css. The game canvas is parented into #screen by index.js.
+
+function el(tag, className, attrs = {}) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+  return node;
+}
+
+function initArcade() {
+  // The level editor previews a level in an 800x600 iframe; no cabinet there.
+  if (new URLSearchParams(location.search).has("test")) return;
+
+  document.body.classList.add("arcade");
+
+  const room = el("div", "arcade-room");
+  const cabinet = el("div", "cabinet");
+  const bezel = el("div", "bezel");
+  const glass = el("div", "screen-glass");
+  glass.append(el("div", "", { id: "screen" }));
+  bezel.append(glass);
+  cabinet.append(el("div", "header"), bezel, el("div", "base"));
+  // Plain text on the page background, underneath the machine (not part of it).
+  const credit = el("p", "credit");
+  credit.textContent = "fronkinator made this";
+  room.append(cabinet, credit);
+  document.body.prepend(room);
+}
+
+// Rules for the level-select screen: paging, hit-testing and keyboard shortcuts. Free of p5 so
+// it can be unit tested; index.js draws the table using the same LAYOUT these rules click against.
+
+const PAGE_SIZE = 5;
+
+// Canvas coordinates (the game screen is 800x600).
+const LAYOUT = {
+  titleY: 62,
+  table: { x: 100, width: 600, headerY: 108, headerH: 36, rowY: 144, rowH: 52 },
+  pager: { y: 420, h: 40, buttonW: 150, prevX: 100, nextX: 550 },
+  hintY: 500,
+};
+
+const pageCount = (total) => Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+const clampPage = (page, total) => Math.min(Math.max(0, page), pageCount(total) - 1);
+
+// The levels shown on a page, numbered the way the player sees them (Level 1, Level 2, ...).
+function rowsOnPage(levels, page) {
+  const start = clampPage(page, levels.length) * PAGE_SIZE;
+  return levels.slice(start, start + PAGE_SIZE).map((level, slot) => ({
+    slot,
+    index: start + slot,
+    number: start + slot + 1,
+    name: level.name,
+    author: level.author,
+  }));
+}
+
+// Shortens text to `max` characters, ending in "..." (plain ASCII; the pixel font has no ellipsis).
+function truncate(text, max) {
+  const value = String(text ?? "");
+  return value.length <= max ? value : `${value.slice(0, Math.max(0, max - 3))}...`;
+}
+
+const inside = (x, y, left, top, width, height) => x >= left && x < left + width && y >= top && y < top + height;
+
+// What a click or hover at (x, y) is pointing at, or null.
+function hitTest(x, y, page, total) {
+  const current = clampPage(page, total);
+  const { table, pager } = LAYOUT;
+
+  const slot = Math.floor((y - table.rowY) / table.rowH);
+  const rowsShown = Math.min(PAGE_SIZE, total - current * PAGE_SIZE);
+  if (inside(x, y, table.x, table.rowY, table.width, table.rowH * rowsShown) && slot >= 0 && slot < rowsShown) {
+    return { kind: "row", slot, index: current * PAGE_SIZE + slot };
+  }
+  if (current > 0 && inside(x, y, pager.prevX, pager.y, pager.buttonW, pager.h)) return { kind: "prev" };
+  if (current < pageCount(total) - 1 && inside(x, y, pager.nextX, pager.y, pager.buttonW, pager.h)) return { kind: "next" };
+  return null;
+}
+
+// "1".."5" picks that row on the current page. Returns the level index, or null.
+function levelForKey(key, page, total) {
+  if (!/^[1-5]$/.test(key)) return null;
+  const index = clampPage(page, total) * PAGE_SIZE + (Number(key) - 1);
+  return index < total ? index : null;
+}
+
+// Left/Right arrows turn the page. Returns the new page (unchanged for other keys or at the ends).
+function pageForKey(key, page, total) {
+  const current = clampPage(page, total);
+  if (key === "ArrowLeft") return clampPage(current - 1, total);
+  if (key === "ArrowRight") return clampPage(current + 1, total);
+  return current;
+}
+
+// Which page a level (0-based index) is on, so the selector can open where the player left off.
+const pageOfLevel = (index, total) => clampPage(Math.floor(index / PAGE_SIZE), total);
+
 console.log("Game start!");
 
 let player, ground, platform, carrots, falling, g5;
@@ -388,8 +488,7 @@ let carrotsDefault;
 let fakeCarrots, fakeCarrotAni; // lookalike carrots that turn into stink bugs
 let img, uncollectedimg, collectedimg, barnimg, bgImg, buttonImg, logoImg;
 let gameoverImg, menubuttonImg, gameCompleteimg, playAgainImg;
-var x1 = 0;
-var x2;
+var bgScroll = 0; // how far the sky has scrolled left, wraps at the image width
 var scrollSpeed = 0.25;
 var score = 0;
 var lives = 3;
@@ -409,14 +508,21 @@ const DAMAGE_FRAMES = 20;     // how long the hurt sprite shows after a hit
 let damagedUntil = 0;
 // Menu art was laid out for a 500px-tall screen; this re-centers it.
 const MENU_OFFSET_Y = (GAME_HEIGHT - 500) / 2;
+// x that centers something `width` px wide on the screen.
+const centeredX = (width) => (GAME_WIDTH - width) / 2;
 // Every level is data (levels/*.json, made in the level editor); level N is levelData[N - 1].
 let levelData = [];
+// Level select (level == -3): shown after clearing a level that isn't the last one.
+let selectPage = 0;
+const clearedLevels = new Set(); // 0-based indices cleared this run
 let groundTile;              // Ground.png, tiled to build ground pieces of any width
 let testLevel = null;        // set when the editor opens the game with ?test=1
 let testResultSent = false;
 let levelStart = { x: -750, y: 450 };
+// Frames the game in an arcade cabinet (does nothing in the editor's ?test=1 preview).
+initArcade();
 let total = "Carrots: " + score;
-let hp = "Lives: " + lives; 
+let hp = "Lives: " + lives;
 
 // game setup
 window.setup = () => {
@@ -436,10 +542,10 @@ window.setup = () => {
 
 
   // background & environment main
-  createCanvas(GAME_WIDTH, GAME_HEIGHT);
+  const gameCanvas = createCanvas(GAME_WIDTH, GAME_HEIGHT);
+  if (document.getElementById("screen")) gameCanvas.parent("screen"); // inside the cabinet
   world.gravity.y = 90;
   score = 0;
-  x2 = width;
 
   // exit barn
   exit = new Group();
@@ -585,26 +691,22 @@ window.setup = () => {
 
 window.draw = () => {
   clear();
-  image(bgImg, x1, 0, width, height);
-  image(bgImg, x2, 0, width, height);
-  
-  x1 -= scrollSpeed;
-  x2 -= scrollSpeed;
-  
-  if (x1 < -width){
-    x1 = width;
-  }
-  if (x2 < -width){
-    x2 = width;
-  }
+  // Two copies side by side give a seamless loop. One scroll position drives both, snapped to
+  // whole pixels: fractional positions anti-alias the edges and let a gap open between the copies,
+  // and resetting each copy on its own used to make them drift apart.
+  const bgX = -Math.floor(bgScroll);
+  image(bgImg, bgX, 0, width, height);
+  image(bgImg, bgX + width, 0, width, height);
+  bgScroll = (bgScroll + scrollSpeed) % width;
+
   if (level == 0) { // game menu
     player.x = 0;
     player.y = 0;
     player.visible = false; // otherwise the sprite draws on top of the play button
     // menu
-    image(logoImg, 220, 25 + MENU_OFFSET_Y, logoImg.width, logoImg.height);
-    image(barnimg, 245, 150 + MENU_OFFSET_Y, barnimg.width / 2, barnimg.height / 2);
-    image(buttonImg, 265, 390 + MENU_OFFSET_Y, buttonImg.width, buttonImg.height);
+    image(logoImg, centeredX(logoImg.width), 25 + MENU_OFFSET_Y, logoImg.width, logoImg.height);
+    image(barnimg, centeredX(barnimg.width / 2), 150 + MENU_OFFSET_Y, barnimg.width / 2, barnimg.height / 2);
+    image(buttonImg, centeredX(buttonImg.width), 390 + MENU_OFFSET_Y, buttonImg.width, buttonImg.height);
 
   } else if (level == -1) { // game over menu
     player.x = 0;
@@ -618,11 +720,15 @@ window.draw = () => {
     player.visible = false;
     image(gameCompleteimg, 125, 130 + MENU_OFFSET_Y, gameCompleteimg.width / 1.25, gameCompleteimg.height / 1.25);
     image(playAgainImg, 265, 325 + MENU_OFFSET_Y, menubuttonImg.width, menubuttonImg.height);
-
-    
+  } else if (level == -3) { // level select
+    player.x = 0;
+    player.y = 0;
+    player.visible = false;
+    drawLevelSelect();
   }
+  cursor(level == -3 && hitTest(mouseX, mouseY, selectPage, levelData.length) ? HAND : ARROW);
 
-  if (level != 0 && level != -1 && level != -2) {
+  if (level > 0) { // HUD while playing a level
     if (lives == 3) {
       image(img, 150, 50);
       image(img, 100, 50);
@@ -745,9 +851,7 @@ window.draw = () => {
     resetPlayer();
     console.log("Uh oh, you fell!");
   } else if (player.overlapped(exit)) {
-    level+=1;
-    console.log(level);
-    levels();
+    completeLevel();
   }
 
   // damage to health bar
@@ -771,15 +875,23 @@ window.draw = () => {
 
 window.mouseClicked = () => {
   if (level == 0) {
-    if (mouseX > 265 && mouseX < 493) { // menu to level 1
+    const playLeft = centeredX(buttonImg.width); // the click area follows the button
+    if (mouseX > playLeft && mouseX < playLeft + buttonImg.width) { // menu to level 1
       if (mouseY > 390 + MENU_OFFSET_Y && mouseY < 470 + MENU_OFFSET_Y) {
         if (levelData.length) { // still loading, or nothing published
+          clearedLevels.clear();
+          selectPage = 0;
           level = 1;
           levels();
           console.log("You are now on the level " + level);
         }
       }
     }
+  } else if (level == -3) {
+    const hit = hitTest(mouseX, mouseY, selectPage, levelData.length);
+    if (hit?.kind === "row") startLevel(hit.index + 1);
+    else if (hit?.kind === "prev") selectPage = clampPage(selectPage - 1, levelData.length);
+    else if (hit?.kind === "next") selectPage = clampPage(selectPage + 1, levelData.length);
   } else if (level == -1 || level == -2) {
       if (mouseX > 265 && mouseX < 493) { // back to menu from game over or game complete
         if (mouseY > 325 + MENU_OFFSET_Y && mouseY < 400 + MENU_OFFSET_Y) {
@@ -790,6 +902,130 @@ window.mouseClicked = () => {
       }
   }
 };
+
+// Level select keys: 1-5 pick a row, Left/Right turn the page.
+window.keyPressed = () => {
+  if (level != -3) return;
+  const pick = levelForKey(key, selectPage, levelData.length);
+  if (pick !== null) {
+    startLevel(pick + 1);
+    return false;
+  }
+  const page = pageForKey(key, selectPage, levelData.length);
+  if (page !== selectPage) {
+    selectPage = page;
+    return false;
+  }
+};
+
+function startLevel(number) {
+  level = number;
+  levels();
+  console.log("You are now on the level " + level);
+}
+
+// Reached the barn. The last level ends the game; any other opens the level select.
+function completeLevel() {
+  clearedLevels.add(level - 1);
+  if (level >= levelData.length) {
+    level += 1; // past the last level: levels() shows the win screen
+    levels();
+    return;
+  }
+  clearPrevLevel();
+  selectPage = pageOfLevel(level, levelData.length); // the page holding the next level
+  level = -3;
+}
+
+// The level-select table: one row per level, five per page.
+function drawLevelSelect() {
+  const { table, pager } = LAYOUT;
+  const hit = hitTest(mouseX, mouseY, selectPage, levelData.length);
+  const page = clampPage(selectPage, levelData.length);
+  const pages = pageCount(levelData.length);
+  const rows = rowsOnPage(levelData, page);
+
+  push();
+  textFont("Press Start 2P"); // vendored and loaded by the page; canvas falls back if not ready
+  textAlign(LEFT, CENTER);
+  strokeJoin(ROUND);
+
+  // title, lettered like the logo
+  textAlign(CENTER, CENTER);
+  stroke("#2b1d0c");
+  strokeWeight(8);
+  fill("#ffe9a8");
+  textSize(24);
+  text("SELECT A LEVEL", GAME_WIDTH / 2, LAYOUT.titleY);
+
+  // panel + header
+  const tableHeight = table.headerH + PAGE_SIZE * table.rowH;
+  stroke("#2b1d0c");
+  strokeWeight(4);
+  fill(24, 32, 46, 225);
+  rect(table.x, table.headerY, table.width, tableHeight);
+  noStroke();
+  fill("#2b1d0c");
+  rect(table.x + 2, table.headerY + 2, table.width - 4, table.headerH - 2);
+  fill("#ffd23f");
+  textAlign(LEFT, CENTER);
+  textSize(10);
+  const headY = table.headerY + table.headerH / 2 + 1;
+  text("#", table.x + 20, headY);
+  text("LEVEL", table.x + 70, headY);
+  text("BY", table.x + 330, headY);
+  text("STATUS", table.x + 480, headY);
+
+  // rows
+  textSize(12);
+  for (const row of rows) {
+    const top = table.rowY + row.slot * table.rowH;
+    const midY = top + table.rowH / 2 + 1;
+    const hovered = hit?.kind === "row" && hit.slot === row.slot;
+    noStroke();
+    fill(hovered ? color(255, 210, 63, 90) : row.slot % 2 ? color(255, 255, 255, 14) : color(255, 255, 255, 0));
+    rect(table.x + 2, top, table.width - 4, table.rowH);
+    fill(hovered ? "#ffffff" : "#ffe9a8");
+    text(row.number, table.x + 20, midY);
+    text(truncate(row.name, 20), table.x + 70, midY);
+    fill(hovered ? "#ffffff" : "#b9c3d1");
+    text(truncate(row.author || "-", 12), table.x + 330, midY);
+    if (clearedLevels.has(row.index)) {
+      fill("#6bff8a");
+      text("CLEARED", table.x + 480, midY);
+    } else {
+      fill("#6f7b8d");
+      text("-", table.x + 480, midY);
+    }
+  }
+
+  // pager
+  const button = (label, x, enabled, hovered) => {
+    stroke("#2b1d0c");
+    strokeWeight(4);
+    fill(enabled ? (hovered ? "#ffd23f" : "#ffe9a8") : color(60, 70, 85, 200));
+    rect(x, pager.y, pager.buttonW, pager.h);
+    noStroke();
+    fill(enabled ? "#2b1d0c" : "#8793a6");
+    textAlign(CENTER, CENTER);
+    textSize(12);
+    text(label, x + pager.buttonW / 2, pager.y + pager.h / 2 + 1);
+  };
+  button("< PREV", pager.prevX, page > 0, hit?.kind === "prev");
+  button("NEXT >", pager.nextX, page < pages - 1, hit?.kind === "next");
+  fill("#ffffff");
+  stroke("#2b1d0c");
+  strokeWeight(4);
+  textSize(12);
+  textAlign(CENTER, CENTER);
+  text(`PAGE ${page + 1}/${pages}`, GAME_WIDTH / 2, pager.y + pager.h / 2 + 1);
+
+  // hint
+  textSize(8);
+  strokeWeight(3);
+  text(pages > 1 ? "CLICK A LEVEL, OR PRESS 1-5.  LEFT/RIGHT TURNS THE PAGE." : "CLICK A LEVEL, OR PRESS 1-5.", GAME_WIDTH / 2, LAYOUT.hintY);
+  pop();
+}
 
 function levels() {
   clearPrevLevel();

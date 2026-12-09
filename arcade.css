@@ -1,0 +1,127 @@
+/* Arcade cabinet frame around the game (built by arcade.js). Everything is scoped to
+   body.arcade so the editor's ?test=1 preview iframe is unaffected. Pixel look comes from
+   stepped clip-path corners and hard 4px shadows. Black / gray / silver throughout. */
+
+/* Press Start 2P: a true pixel font for the credit line (SIL OFL, see vendor/README.md). */
+@font-face {
+  font-family: "Press Start 2P";
+  src: url("vendor/fonts/press-start-2p-latin.woff2") format("woff2");
+  font-display: swap;
+}
+
+body.arcade {
+  --black: #0b0c0f;
+  --charcoal: #181a1f;
+  --graphite: #262930;
+  --steel: #3a3e47;
+  --gray: #6a707b;
+  --silver: #a9afb9;
+
+  /* 4px-stepped corners, 8px deep */
+  --pixel-corners: polygon(
+    0 8px, 4px 8px, 4px 4px, 8px 4px, 8px 0,
+    calc(100% - 8px) 0, calc(100% - 8px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 8px, 100% 8px,
+    100% calc(100% - 8px), calc(100% - 4px) calc(100% - 8px), calc(100% - 4px) calc(100% - 4px),
+    calc(100% - 8px) calc(100% - 4px), calc(100% - 8px) 100%,
+    8px 100%, 8px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 8px), 0 calc(100% - 8px)
+  );
+
+  /* Space the cabinet needs around the 4:3 screen; the screen shrinks to fit the window.
+     Vertical: header 28 + gaps 32 + bezel 32 + base 40 + room padding 32 + credit line 26 + slack. */
+  --chrome-h: 220px;
+  --chrome-w: 150px;
+
+  margin: 0;
+  min-height: 100vh;
+  overflow: hidden;
+  background-color: #08090b;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 8px 8px;
+}
+
+.arcade .arcade-room {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+/* ---- cabinet body ---- */
+.arcade .cabinet {
+  background: var(--charcoal);
+  box-shadow: inset 4px 0 0 var(--steel), inset -4px 0 0 var(--black);
+  clip-path: var(--pixel-corners);
+  padding: 0 20px 16px;
+}
+
+/* plain header strip across the top, trimmed in silver */
+.arcade .header {
+  height: 28px;
+  margin: 0 -20px 16px;
+  background: var(--black);
+  border-bottom: 4px solid var(--silver);
+  box-shadow: inset 0 -4px 0 var(--steel);
+}
+
+.arcade .bezel {
+  background: #000;
+  padding: 16px;
+  box-shadow: inset 4px 4px 0 var(--steel), inset -4px -4px 0 var(--gray);
+  clip-path: var(--pixel-corners);
+}
+
+/* ---- the game screen (p5 canvas lives in #screen) ---- */
+.arcade .screen-glass {
+  position: relative;
+  line-height: 0;
+}
+
+.arcade #screen canvas {
+  display: block;
+  /* 4:3 like the 800x600 game, as large as fits; !important beats the inline size p5 sets. */
+  width: max(320px, min(800px, calc((100vh - var(--chrome-h)) * 4 / 3), calc(100vw - var(--chrome-w)))) !important;
+  height: auto !important;
+  aspect-ratio: 4 / 3;
+  image-rendering: pixelated;
+}
+
+/* faint scanlines over the glass; clicks pass straight through */
+.arcade .screen-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.07) 0 2px, transparent 2px 4px);
+}
+
+/* slim base panel under the screen */
+.arcade .base {
+  height: 40px;
+  margin-top: 16px;
+  background: var(--graphite);
+  box-shadow: inset 4px 4px 0 var(--gray), inset -4px -4px 0 var(--black);
+  clip-path: var(--pixel-corners);
+}
+
+/* Plain pixel-font text on the page background, under the cabinet. */
+.arcade .credit {
+  margin: 0;
+  font-family: "Press Start 2P", ui-monospace, monospace;
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: var(--silver);
+  white-space: nowrap;
+  -webkit-font-smoothing: none; /* keep the pixels hard-edged */
+}
+
+/* narrow windows */
+@media (max-width: 760px) {
+  body.arcade { overflow: auto; --chrome-w: 90px; }
+}
