@@ -66,14 +66,27 @@ Drafts autosave in this browser (`localStorage`); **Levels…** manages them.
 **Test** — ▶ Test runs the draft in the real game, skipping the menu. Reaching the
 barn marks the level as cleared; any edit to the playable pieces clears that mark.
 
-**Publish** — enabled once the level is valid *and* cleared. Under `npm start` it
-writes `levels/<id>.json` and updates `levels/manifest.json`; the game plays the
-levels in manifest order, so commit those files to ship them. Levels 1 and 2 are
-ordinary level files (`levels/level-1.json`, `levels/level-2.json`): open them
-from **Levels…** → Edit like any other level. **Levels…** also lets you reorder, edit, and unpublish. Publishing only works
-from the local dev server (loopback only, requires an editor header). On a static
-deploy (GitHub Pages) the editor still drafts and tests, but Publish downloads the
-level file instead.
+**Publish** — enabled once the level is valid *and* cleared, and only from the local dev
+server (loopback only, requires an editor header). It does **not** make the level live by
+itself. Under `npm start` it opens a **pull request** on GitHub with the level; the
+repository owner reviews it and clicks Merge, and only then do players get the level (see
+below). The editor says this in a tooltip next to the button and again in the confirm dialog,
+and tracks the stage as Draft → Tested → In review → Live, checking the pull request every
+30 seconds and when the window regains focus. The **Levels…** list shows what is live on
+`main`; removing a level or changing the order also opens a pull request. Levels 1 and 2 are
+ordinary level files (`levels/level-1.json`, `levels/level-2.json`): open them from
+**Levels…** → Edit like any other level. On a static deploy (GitHub Pages) the editor still
+drafts and tests, but Publish downloads the level file instead.
+
+Where Publish goes is set with `CARROT_PUBLISH` when starting the server:
+
+| Value | What Publish does |
+| --- | --- |
+| *(unset)* | Opens a pull request on this repo's `main` for the owner to merge. Uses the `gh` CLI you are already logged in with (`gh auth login`); no token is stored in the project. |
+| `dry-run` | Does everything except write: reads `main` from GitHub, but creates no branch or pull request. For trying the flow safely. |
+| `local` | Only writes `levels/` on your machine, like the first version. This is also the fallback when `gh` isn't installed or logged in. |
+
+The server prints which mode it is in when it starts.
 
 Level files are plain JSON, see `level-schema.js` for the format and limits.
 
@@ -85,11 +98,14 @@ The deployed game reads them from `main` on GitHub
 new level goes live once it is merged to `main` — no `npm run deploy`. GitHub
 caches those files for about 5 minutes, so allow a few minutes after merging.
 
-1. Run `npm run start`, open the level editor and click **Publish**. This writes
-   the level into `./levels` (local development reads `./levels` directly, so it
-   shows up in your local game immediately).
-2. Commit the changed files under `levels/` on a branch and open a PR.
-3. Merge it. Players get the new level the next time they load the game.
+1. Run `npm run start`, open the level editor, test the level and click **Publish**. This
+   opens a pull request with the level file and an updated `levels/manifest.json`.
+2. The repository owner merges it. (Close the pull request to cancel.)
+3. Players get the new level the next time they load the game, once GitHub's cache
+   refreshes.
+
+If two pull requests change `levels/manifest.json` at once, merging the first makes the
+second conflict. Publish again after the first is merged and the editor opens a fresh one.
 
 If GitHub can't be reached, the game falls back to the copy of `levels/` bundled
 with the last deploy. Changes to game *code* (anything outside `levels/`) still

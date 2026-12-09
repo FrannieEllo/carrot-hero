@@ -332,6 +332,53 @@ details[open] > summary.card-title { margin-bottom: var(--spacing-3); }
 .rows .chip { flex: none; }
 .empty { color: var(--nyt-content-secondary); padding: var(--spacing-4) var(--spacing-0); }
 
+/* The "i" next to Publish: a short explanation that doesn't need a click to find. */
+.tip { position: relative; display: inline-flex; align-self: center; margin-top: var(--spacing-3); }
+.button-row .tip { margin-top: var(--spacing-3); }
+.tip-trigger {
+  width: var(--spacing-5);
+  height: var(--spacing-5);
+  font: inherit;
+  font-family: var(--font-cheltenham);
+  font-style: italic;
+  font-weight: 700;
+  font-size: var(--text-size-base);
+  line-height: var(--lh-solid);
+  color: var(--nyt-content-accent);
+  background: var(--nyt-bg-highlight);
+  border: var(--bw-1) solid var(--nyt-content-accent);
+  border-radius: var(--br-full);
+  cursor: help;
+}
+.tip-trigger:focus-visible { outline: var(--bw-2) solid var(--nyt-content-accent); outline-offset: var(--bw-2); }
+.tip-body {
+  position: absolute;
+  top: calc(100% + var(--spacing-2));
+  right: var(--spacing-0);
+  z-index: 5;
+  width: calc(var(--spacing-16) * 2.5);
+  padding: var(--spacing-3) var(--spacing-4);
+  font-size: var(--text-size-base);
+  font-weight: 500;
+  line-height: var(--lh-heading);
+  text-align: left;
+  color: var(--nyt-bg);
+  background: var(--nyt-fg);
+  border-radius: var(--br-3);
+  box-shadow: var(--shadow-4);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity var(--ease-fast);
+}
+.tip:hover .tip-body, .tip:focus-within .tip-body { visibility: visible; opacity: 1; }
+.release-link { font-size: var(--text-size-sm); font-weight: 700; }
+
+.publish-steps { margin: var(--spacing-3) var(--spacing-0); padding-left: var(--spacing-5); display: grid; gap: var(--spacing-2); line-height: var(--lh-heading); }
+.publish-steps li::marker { font-weight: 700; }
+#publish-body { font-size: var(--text-size-md); font-weight: 700; line-height: var(--lh-heading); }
+.order-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-4); margin-top: var(--spacing-3); padding: var(--spacing-3) var(--spacing-4); background: var(--nyt-bg-highlight); border: var(--bw-1) solid var(--nyt-content-accent); border-radius: var(--br-3); }
+.order-bar .button-row { margin-top: var(--spacing-0); }
+.stepper li[data-step="review"][data-state="current"] { background: var(--nyt-content-accent); border-color: var(--nyt-content-accent); }
 .help-heading { font-size: var(--text-size-md); margin: var(--spacing-4) var(--spacing-0) var(--spacing-2); }
 .help-steps { padding-left: var(--spacing-5); display: grid; gap: var(--spacing-2); line-height: var(--lh-heading); }
 .shortcuts { display: grid; gap: var(--spacing-1); margin: var(--spacing-0); }
