@@ -23,6 +23,7 @@ const GAME_HEIGHT = 600;
 const GROUND_BOTTOM_Y = 525;
 const CAMERA_REST_Y = GROUND_BOTTOM_Y - GAME_HEIGHT / 2;
 const CAMERA_FOLLOW_BELOW_Y = GROUND_BOTTOM_Y - GAME_HEIGHT + 5; // player nears the top edge
+const BUG_SPEED = 1; // px/frame, same pace bugs.move() gave the old patrol
 const FALL_DELAY_FRAMES = 30; // ~0.5s at 60fps between landing and the platform dropping
 // Menu art was laid out for a 500px-tall screen; this re-centers it.
 const MENU_OFFSET_Y = (GAME_HEIGHT - 500) / 2;
@@ -269,6 +270,16 @@ window.draw = () => {
 
   bugs.ani = bugsDefault;
 
+  // bounded patrol for bugs that define one (see level 1); the rest use bugSequence()
+  for (const bug of bugs) {
+    if (!bug.patrol) continue;
+    const p = bug.patrol;
+    if (bug.x >= p.maxX) p.dir = -1;
+    else if (bug.x <= p.minX) p.dir = 1;
+    bug.vel.x = p.dir * BUG_SPEED;
+    bug.mirror.x = p.dir === 1; // matches bugSequence(): mirrored while heading right
+  }
+
   camera.x = player.x;
  //camera.y = player.y - 150;
   if (player.y < CAMERA_FOLLOW_BELOW_Y) {
@@ -386,7 +397,12 @@ function levels() {
     let bug1 = new bugs.Sprite();
     bug1.x = 1000;
     bug1.y = 450;
-    bugSequence();
+    // Patrols its own platform: turns around at g2's left edge instead of walking off into the gap.
+    bug1.patrol = {
+      minX: g2.x - g2.w / 2 + bug1.w / 2,
+      maxX: 1200,
+      dir: 1
+    };
 
     // lvl 1 carrots
     let carrot1 = new carrots.Sprite();
