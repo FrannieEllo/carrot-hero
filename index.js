@@ -1,6 +1,7 @@
 import { buildLevel, loadLevels, loadTestLevel, messageAt, revealFakeCarrot, stepPatrol } from "./level-loader.js";
 import { FRAME_DELAY, PLAIN_FRAMES, SHEEN_SWEEP, applySheen, isWithin } from "./fake-carrot.js";
 import { pickPlayerAnimation } from "./player-animation.js";
+import { initArcade } from "./arcade.js";
 
 console.log("Game start!")
 
@@ -34,14 +35,18 @@ const DAMAGE_FRAMES = 20;     // how long the hurt sprite shows after a hit
 let damagedUntil = 0;
 // Menu art was laid out for a 500px-tall screen; this re-centers it.
 const MENU_OFFSET_Y = (GAME_HEIGHT - 500) / 2;
+// x that centers something `width` px wide on the screen.
+const centeredX = (width) => (GAME_WIDTH - width) / 2;
 // Every level is data (levels/*.json, made in the level editor); level N is levelData[N - 1].
 let levelData = [];
 let groundTile;              // Ground.png, tiled to build ground pieces of any width
 let testLevel = null;        // set when the editor opens the game with ?test=1
 let testResultSent = false;
 let levelStart = { x: -750, y: 450 };
+// Frames the game in an arcade cabinet (does nothing in the editor's ?test=1 preview).
+initArcade();
 let total = "Carrots: " + score;
-let hp = "Lives: " + lives; 
+let hp = "Lives: " + lives;
 
 // game setup
 window.setup = () => {
@@ -61,7 +66,8 @@ window.setup = () => {
 
 
   // background & environment main
-  createCanvas(GAME_WIDTH, GAME_HEIGHT);
+  const gameCanvas = createCanvas(GAME_WIDTH, GAME_HEIGHT);
+  if (document.getElementById("screen")) gameCanvas.parent("screen"); // inside the cabinet
   world.gravity.y = 90;
   score = 0;
 
@@ -222,9 +228,9 @@ window.draw = () => {
     player.y = 0;
     player.visible = false; // otherwise the sprite draws on top of the play button
     // menu
-    image(logoImg, 220, 25 + MENU_OFFSET_Y, logoImg.width, logoImg.height);
-    image(barnimg, 245, 150 + MENU_OFFSET_Y, barnimg.width / 2, barnimg.height / 2)
-    image(buttonImg, 265, 390 + MENU_OFFSET_Y, buttonImg.width, buttonImg.height);
+    image(logoImg, centeredX(logoImg.width), 25 + MENU_OFFSET_Y, logoImg.width, logoImg.height);
+    image(barnimg, centeredX(barnimg.width / 2), 150 + MENU_OFFSET_Y, barnimg.width / 2, barnimg.height / 2)
+    image(buttonImg, centeredX(buttonImg.width), 390 + MENU_OFFSET_Y, buttonImg.width, buttonImg.height);
 
   } else if (level == -1) { // game over menu
     player.x = 0;
@@ -391,7 +397,8 @@ window.draw = () => {
 
 window.mouseClicked = () => {
   if (level == 0) {
-    if (mouseX > 265 && mouseX < 493) { // menu to level 1
+    const playLeft = centeredX(buttonImg.width); // the click area follows the button
+    if (mouseX > playLeft && mouseX < playLeft + buttonImg.width) { // menu to level 1
       if (mouseY > 390 + MENU_OFFSET_Y && mouseY < 470 + MENU_OFFSET_Y) {
         if (levelData.length) { // still loading, or nothing published
           level = 1;
