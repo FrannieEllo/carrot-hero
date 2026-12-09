@@ -21,6 +21,9 @@ export function initArcade() {
   glass.append(el("div", "", { id: "screen" }));
   bezel.append(glass);
   cabinet.append(el("div", "header"), bezel, el("div", "base"));
-  room.append(cabinet);
+  // Plain text on the page background, underneath the machine (not part of it).
+  const credit = el("p", "credit");
+  credit.textContent = "fronkinator made this";
+  room.append(cabinet, credit);
   document.body.prepend(room);
 }

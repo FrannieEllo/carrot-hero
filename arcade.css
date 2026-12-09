@@ -2,6 +2,13 @@
    body.arcade so the editor's ?test=1 preview iframe is unaffected. Pixel look comes from
    stepped clip-path corners and hard 4px shadows. Black / gray / silver throughout. */
 
+/* Press Start 2P: a true pixel font for the credit line (SIL OFL, see vendor/README.md). */
+@font-face {
+  font-family: "Press Start 2P";
+  src: url("vendor/fonts/press-start-2p-latin.woff2") format("woff2");
+  font-display: swap;
+}
+
 body.arcade {
   --black: #0b0c0f;
   --charcoal: #181a1f;
@@ -20,8 +27,8 @@ body.arcade {
   );
 
   /* Space the cabinet needs around the 4:3 screen; the screen shrinks to fit the window.
-     Vertical: header 28 + gaps 32 + bezel 32 + base 40 + room padding 32 + slack. */
-  --chrome-h: 190px;
+     Vertical: header 28 + gaps 32 + bezel 32 + base 40 + room padding 32 + credit line 26 + slack. */
+  --chrome-h: 220px;
   --chrome-w: 150px;
 
   margin: 0;
@@ -39,8 +46,10 @@ body.arcade {
   box-sizing: border-box;
   padding: 16px;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 16px;
 }
 
 /* ---- cabinet body ---- */
@@ -98,6 +107,18 @@ body.arcade {
   background: var(--graphite);
   box-shadow: inset 4px 4px 0 var(--gray), inset -4px -4px 0 var(--black);
   clip-path: var(--pixel-corners);
+}
+
+/* Plain pixel-font text on the page background, under the cabinet. */
+.arcade .credit {
+  margin: 0;
+  font-family: "Press Start 2P", ui-monospace, monospace;
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: var(--silver);
+  white-space: nowrap;
+  -webkit-font-smoothing: none; /* keep the pixels hard-edged */
 }
 
 /* narrow windows */
